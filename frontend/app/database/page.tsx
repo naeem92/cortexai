@@ -66,7 +66,7 @@ export default function DatabasePage() {
     <div className="mx-auto max-w-7xl px-8 py-10">
       <PageHeader
         title="Database"
-        description="Read-only view of the local SQLite database (backend/data/cortexai.db)."
+        description="Read-only view of the app's database tables."
         actions={
           <>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">

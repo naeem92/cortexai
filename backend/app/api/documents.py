@@ -1,8 +1,11 @@
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 from pathlib import Path
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -11,11 +14,21 @@ from app.models import DocStatus, Document, KnowledgeBase, _id
 from app.schemas import ChunkOut, DocumentOut
 from app.services import vectorstore
 from app.services.extraction import ALLOWED_TYPES, MAGIC
-from app.services.ingestion import index_document
+from app.services.ingestion import index_document, read_original
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 READ_SIZE = 1024 * 1024
+MEDIA_TYPES = {"pdf": "application/pdf", "txt": "text/plain; charset=utf-8", "md": "text/markdown; charset=utf-8",
+               "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+STUCK_AFTER = timedelta(minutes=10)  # a job that timed out on the server stays "processing"; allow a retry
+
+
+def queue_indexing(background: BackgroundTasks, document_id: str) -> None:
+    if settings.vercel:  # serverless functions stop once the response is sent, so index before replying
+        index_document(document_id)
+    else:
+        background.add_task(index_document, document_id)
 
 
 def get_document(db: Session, document_id: str) -> Document:
@@ -25,10 +38,11 @@ def get_document(db: Session, document_id: str) -> Document:
     return doc
 
 
-def purge_document(doc: Document) -> None:
-    """Remove a document's vectors and stored file. The caller deletes the row."""
-    vectorstore.delete_document(doc.id)
-    Path(doc.storage_path).unlink(missing_ok=True)
+def purge_document(db: Session, doc: Document) -> None:
+    """Remove a document's vectors and any legacy file on disk. The caller deletes the row."""
+    vectorstore.delete_document(db, doc.id)
+    if doc.storage_path:
+        Path(doc.storage_path).unlink(missing_ok=True)
 
 
 @router.post("", response_model=DocumentOut, status_code=201)
@@ -46,38 +60,30 @@ async def upload_document(
         raise HTTPException(415, f"Unsupported file type. Allowed: {', '.join(sorted(ALLOWED_TYPES))}")
     file_type = ALLOWED_TYPES[ext]
 
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    doc_id = _id()
-    dest = settings.upload_dir / f"{doc_id}{ext}"  # server-generated name; original kept only as metadata
     limit = settings.max_upload_mb * 1024 * 1024
-    size = 0
-    try:
-        with dest.open("wb") as out:
-            while block := await file.read(READ_SIZE):
-                if size == 0 and file_type in MAGIC and not block.startswith(MAGIC[file_type]):
-                    raise HTTPException(415, f"This file is not a valid {file_type.upper()}.")
-                size += len(block)
-                if size > limit:
-                    raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB.")
-                out.write(block)
-        if size == 0:
-            raise HTTPException(400, "The file is empty.")
-    except BaseException:
-        dest.unlink(missing_ok=True)
-        raise
+    data = bytearray()
+    while block := await file.read(READ_SIZE):
+        if not data and file_type in MAGIC and not block.startswith(MAGIC[file_type]):
+            raise HTTPException(415, f"This file is not a valid {file_type.upper()}.")
+        data += block
+        if len(data) > limit:
+            raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB.")
+    if not data:
+        raise HTTPException(400, "The file is empty.")
 
     doc = Document(
-        id=doc_id,
+        id=_id(),
         knowledge_base_id=knowledge_base_id,
         filename=filename[:255],
         file_type=file_type,
-        file_size=size,
-        storage_path=str(dest),
+        file_size=len(data),
+        file_data=bytes(data),
         status=DocStatus.PENDING,
     )
     db.add(doc)
     db.commit()
-    background.add_task(index_document, doc.id)
+    await run_in_threadpool(queue_indexing, background, doc.id)
+    db.refresh(doc)
     return doc
 
 
@@ -102,27 +108,37 @@ def read_chunks(document_id: str, db: Session = Depends(get_db)):
 @router.get("/{document_id}/file")
 def download_file(document_id: str, db: Session = Depends(get_db)):
     doc = get_document(db, document_id)
-    path = Path(doc.storage_path)
-    if not path.is_file():
+    try:
+        data = read_original(doc)
+    except FileNotFoundError:
         raise HTTPException(404, "Stored file is missing")
     # inline so PDFs open in the browser tab (citations link to #page=N)
-    return FileResponse(path, filename=doc.filename, content_disposition_type="inline")
+    return Response(data, media_type=MEDIA_TYPES[doc.file_type], headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(doc.filename)}",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.post("/{document_id}/reindex", response_model=DocumentOut)
 def reindex_document(document_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
     doc = get_document(db, document_id)
-    if doc.status == DocStatus.PROCESSING:
+    if doc.status == DocStatus.PROCESSING and not is_stuck(doc):
         raise HTTPException(409, "This document is already being processed.")
     doc.status, doc.error = DocStatus.PENDING, None
     db.commit()
-    background.add_task(index_document, doc.id)
+    queue_indexing(background, doc.id)
+    db.refresh(doc)
     return doc
+
+
+def is_stuck(doc: Document) -> bool:
+    updated = doc.updated_at if doc.updated_at.tzinfo else doc.updated_at.replace(tzinfo=timezone.utc)  # SQLite drops tz
+    return datetime.now(timezone.utc) - updated > STUCK_AFTER
 
 
 @router.delete("/{document_id}", status_code=204)
 def delete_document(document_id: str, db: Session = Depends(get_db)):
     doc = get_document(db, document_id)
-    purge_document(doc)
+    purge_document(db, doc)
     db.delete(doc)
     db.commit()

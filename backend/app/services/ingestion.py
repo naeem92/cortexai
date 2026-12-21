@@ -1,4 +1,4 @@
-"""Indexing pipeline: extract → chunk → embed → store vectors (Chroma) and chunk text (SQLite)."""
+"""Indexing pipeline: extract → chunk → embed → store vectors and chunk text."""
 
 import logging
 from pathlib import Path
@@ -14,6 +14,13 @@ from app.services.extraction import extract
 log = logging.getLogger("cortexai.ingestion")
 
 
+def read_original(doc: Document) -> bytes:
+    """The uploaded file. Documents uploaded before files moved into the database are still on disk."""
+    if doc.file_data is not None:
+        return doc.file_data
+    return Path(doc.storage_path).read_bytes()
+
+
 def index_document(document_id: str) -> None:
     """Runs as a background task with its own session. Never raises: failures land on the document row."""
     db = SessionLocal()
@@ -25,14 +32,14 @@ def index_document(document_id: str) -> None:
         db.commit()
         rt = get_runtime(db)
         try:
-            pages = extract(Path(doc.storage_path), doc.file_type)
+            pages = extract(read_original(doc), doc.file_type)
             chunks = chunk_pages(pages, settings.chunk_size_chars, settings.chunk_overlap_chars)
             if not chunks:
                 raise ValueError("No text could be extracted. Scanned PDFs (images only) are not supported yet.")
             # Embed before touching the old index, so a failed re-index leaves the previous one usable.
             embeddings = llm.embed_documents([c.text for c in chunks], rt.embed_model)
 
-            vectorstore.delete_document(doc.id)
+            vectorstore.delete_document(db, doc.id)
             db.query(DocumentChunk).filter_by(document_id=doc.id).delete()
             rows = [
                 DocumentChunk(id=_id(), document_id=doc.id, chunk_index=c.index, page_number=c.page_number, content=c.text)
@@ -40,6 +47,7 @@ def index_document(document_id: str) -> None:
             ]
             db.add_all(rows)
             vectorstore.add(
+                db,
                 rt.embed_model,
                 ids=[r.id for r in rows],
                 embeddings=embeddings,

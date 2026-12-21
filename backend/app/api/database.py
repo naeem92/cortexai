@@ -1,7 +1,7 @@
-"""Read-only view of the app's SQLite tables, for the Database page. No endpoint here writes anything."""
+"""Read-only view of the app's tables, for the Database page. No endpoint here writes anything."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import Table, func, select
+from sqlalchemy import LargeBinary, Table, func, select
 from sqlalchemy.orm import Session
 
 from app.db import Base, get_db
@@ -39,10 +39,15 @@ def read_table(
     table = _table(name)
     newest_first = [c.desc() for c in table.columns if c.name in ("created_at", "updated_at")][:1]
     order = newest_first or list(table.primary_key.columns)
-    rows = db.execute(select(table).order_by(*order).limit(limit).offset(offset)).mappings().all()
+    # Stored files are shown by size only: their bytes can't go in JSON and would make each page megabytes.
+    binary = {c.name for c in table.columns if isinstance(c.type, LargeBinary)}
+    cols = [func.length(c).label(c.name) if c.name in binary else c for c in table.columns]
+    rows = db.execute(select(*cols).order_by(*order).limit(limit).offset(offset)).mappings().all()
     return {
         "name": name,
         "columns": [c.name for c in table.columns],
         "total": db.execute(select(func.count()).select_from(table)).scalar_one(),
-        "rows": [dict(r) for r in rows],
+        "rows": [
+            {k: (f"(file, {v:,} bytes)" if k in binary and v is not None else v) for k, v in r.items()} for r in rows
+        ],
     }

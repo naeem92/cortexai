@@ -10,10 +10,11 @@ _tmp = Path(tempfile.mkdtemp(prefix="cortexai-test-"))
 os.environ.update(
     DATA_DIR=str(_tmp),
     DATABASE_URL=f"sqlite:///{_tmp / 'test.db'}",
-    UPLOAD_DIR=str(_tmp / "uploads"),
     CHROMA_DIR=str(_tmp / "chroma"),
     LLM_PROVIDER="ollama",  # tests never use a real key from backend/.env
     GEMINI_API_KEY="",
+    APP_PASSWORD="",
+    VERCEL="0",
 )
 
 import pytest  # noqa: E402

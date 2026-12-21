@@ -1,5 +1,32 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
+const PASSWORD_KEY = "cortexai-password";
+const OFFLINE = "Cannot reach the CortexAI backend. Is it running?";
+
+export const auth = {
+  get: () => (typeof window === "undefined" ? null : localStorage.getItem(PASSWORD_KEY)),
+  set: (password: string) => localStorage.setItem(PASSWORD_KEY, password),
+  clear: () => localStorage.removeItem(PASSWORD_KEY),
+};
+
+/** Adds the app password (if one is saved) to a request. */
+function withAuth(init: RequestInit = {}): RequestInit {
+  const password = auth.get();
+  if (!password) return init;
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${password}`);
+  return { ...init, headers };
+}
+
+/** Wrong or missing password: forget it and go to the login page. */
+function handleUnauthorized(res: Response) {
+  if (res.status !== 401 || window.location.pathname === "/login") return;
+  auth.clear();
+  // a full page load (not router.push) so no screen keeps polling with the wrong password
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+}
+
 export type DocStatus = "pending" | "processing" | "indexed" | "failed";
 
 export interface KnowledgeBase {
@@ -109,11 +136,12 @@ export interface DbPage {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, init);
+    res = await fetch(`${API_URL}${path}`, withAuth(init));
   } catch {
-    throw new Error("Cannot reach the CortexAI backend. Is it running on port 8000?");
+    throw new Error(OFFLINE);
   }
   if (!res.ok) {
+    handleUnauthorized(res);
     const body = await res.json().catch(() => null);
     const detail = body?.detail;
     throw new Error(
@@ -154,6 +182,13 @@ export const api = {
   reindex: (id: string) => request<Doc>(`/documents/${id}/reindex`, { method: "POST" }),
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),
   fileUrl: (id: string, page?: number | null) => `${API_URL}/documents/${id}/file${page ? `#page=${page}` : ""}`,
+  /** Check a password against the backend without saving it. */
+  checkPassword: async (password: string) => {
+    const res = await fetch(`${API_URL}/health`, { headers: { Authorization: `Bearer ${password}` } }).catch(() => {
+      throw new Error(OFFLINE);
+    });
+    return res.ok;
+  },
 
   dbTables: () => request<DbTable[]>("/database/tables"),
   dbRows: (name: string, limit: number, offset: number) =>
@@ -179,12 +214,13 @@ export async function streamChat(
 ): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/chat`, { ...json("POST", body), signal });
+    res = await fetch(`${API_URL}/chat`, withAuth({ ...json("POST", body), signal }));
   } catch (e) {
     if ((e as Error).name === "AbortError") return;
-    throw new Error("Cannot reach the CortexAI backend. Is it running on port 8000?");
+    throw new Error(OFFLINE);
   }
   if (!res.ok || !res.body) {
+    handleUnauthorized(res);
     const detail = (await res.json().catch(() => null))?.detail;
     throw new Error(typeof detail === "string" ? detail : `Chat failed (${res.status})`);
   }
@@ -220,4 +256,28 @@ export function timeAgo(iso: string): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
   return date.toLocaleDateString();
+}
+
+/**
+ * Props for a link that opens an uploaded file in a new tab. A plain link can't send the password,
+ * so the file is fetched with it and shown from memory.
+ */
+export function fileLink(id: string, page?: number | null) {
+  return {
+    href: api.fileUrl(id, page),
+    onClick: async (e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      const tab = window.open("", "_blank"); // open now, while the click still counts, or popups are blocked
+      try {
+        const res = await fetch(`${API_URL}/documents/${id}/file`, withAuth());
+        if (!res.ok) throw new Error(`Could not open the file (${res.status})`);
+        const url = URL.createObjectURL(await res.blob());
+        if (tab) tab.location.href = url + (page ? `#page=${page}` : "");
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } catch (err) {
+        tab?.close();
+        alert((err as Error).message);
+      }
+    },
+  };
 }

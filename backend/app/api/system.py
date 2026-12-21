@@ -7,13 +7,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.api.documents import queue_indexing
 from app.config import settings
 from app.db import get_db
 from app.models import Conversation, Document, DocumentChunk, DocStatus, KnowledgeBase, Message
 from app.runtime import get_runtime, save_runtime
 from app.schemas import ConversationOut, DocumentOut, RuntimeSettings
 from app.services import llm
-from app.services.ingestion import index_document
 
 router = APIRouter(tags=["system"])
 
@@ -98,6 +98,9 @@ def reindex_all(background: BackgroundTasks, db: Session = Depends(get_db)):
     docs = db.query(Document).filter(Document.status != DocStatus.PROCESSING).all()
     for doc in docs:
         doc.status, doc.error = DocStatus.PENDING, None
-        background.add_task(index_document, doc.id)
     db.commit()
+    # shortcut: on Vercel this indexes one document after another inside one request (5 min limit);
+    # fine for a few documents, move to a job queue for many.
+    for doc in docs:
+        queue_indexing(background, doc.id)
     return {"queued": len(docs)}

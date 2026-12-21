@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState, ErrorBanner, PageHeader, Spinner, StatusBadge } from "@/components/ui";
-import { api, formatBytes, timeAgo, type Chunk, type Doc, type KnowledgeBase } from "@/lib/api";
+import { api, formatBytes, timeAgo, type Chunk, type Doc, type KnowledgeBase, fileLink } from "@/lib/api";
 
 const ACCEPT = ".pdf,.docx,.txt,.md";
 
@@ -202,9 +202,7 @@ export default function KnowledgeBasePage() {
                         <Eye className="size-4" />
                       </IconButton>
                       <a
-                        href={api.fileUrl(d.id)}
-                        target="_blank"
-                        rel="noreferrer"
+                        {...fileLink(d.id)}
                         className="btn btn-ghost p-1.5"
                         title="Open original"
                         aria-label="Open original"

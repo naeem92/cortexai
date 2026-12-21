@@ -39,7 +39,7 @@ def test_extract_pdf_pages(tmp_path):
         pdf.new_page().insert_text((72, 72), text)
     path = tmp_path / "a.pdf"
     pdf.save(path)
-    assert extract(path, "pdf") == [(1, "First page text"), (2, "Second page text")]
+    assert extract(path.read_bytes(), "pdf") == [(1, "First page text"), (2, "Second page text")]
 
 
 def test_extract_docx_headings_and_tables(tmp_path):
@@ -52,7 +52,7 @@ def test_extract_docx_headings_and_tables(tmp_path):
     table.rows[0].cells[0].text, table.rows[0].cells[1].text = "Plan", "Price"
     path = tmp_path / "a.docx"
     d.save(path)
-    [(page, text)] = extract(path, "docx")
+    [(page, text)] = extract(path.read_bytes(), "docx")
     assert page is None
     assert text == "# Policy\n\nBody text.\n\nPlan | Price"
 
@@ -60,7 +60,7 @@ def test_extract_docx_headings_and_tables(tmp_path):
 def test_extract_txt_falls_back_to_cp1252(tmp_path):
     path = tmp_path / "a.txt"
     path.write_bytes("caf\xe9".encode("cp1252"))
-    assert extract(path, "txt") == [(None, "café")]
+    assert extract(path.read_bytes(), "txt") == [(None, "café")]
 
 
 def test_running_headers_are_removed_but_body_bullets_and_numbers_stay():

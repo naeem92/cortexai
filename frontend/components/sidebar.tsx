@@ -1,10 +1,10 @@
 "use client";
 
-import { BrainCircuit, Database, LayoutDashboard, Library, MessagesSquare, Settings } from "lucide-react";
+import { BrainCircuit, Database, LayoutDashboard, Library, LogOut, MessagesSquare, Settings } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { api, type Health } from "@/lib/api";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { api, auth, type Health } from "@/lib/api";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -16,6 +16,16 @@ const NAV = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  return pathname === "/login" ? null : <Navigation pathname={pathname} />;
+}
+
+function Navigation({ pathname }: { pathname: string }) {
+  const router = useRouter();
+  const signedIn = useSyncExternalStore(
+    () => () => {},
+    () => !!auth.get(),
+    () => false, // server render: localStorage is browser-only
+  );
   const [health, setHealth] = useState<Health | null | "offline">(null);
 
   useEffect(() => {
@@ -80,6 +90,19 @@ export function Sidebar() {
           <div className="mt-1 truncate pl-4 text-slate-500">{health.chat_model}</div>
         )}
       </Link>
+      {signedIn && (
+        <button
+          type="button"
+          onClick={() => {
+            auth.clear();
+            router.push("/login");
+          }}
+          className="mx-3 mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-slate-900 hover:text-white"
+        >
+          <LogOut className="size-3.5" />
+          Sign out
+        </button>
+      )}
     </aside>
   );
 }

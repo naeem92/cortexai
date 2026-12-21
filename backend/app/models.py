@@ -2,8 +2,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.db import Base
 
@@ -46,7 +46,9 @@ class Document(Base):
     filename: Mapped[str] = mapped_column(String(255))
     file_type: Mapped[str] = mapped_column(String(10))
     file_size: Mapped[int] = mapped_column(Integer)
-    storage_path: Mapped[str] = mapped_column(String(500))
+    storage_path: Mapped[str] = mapped_column(String(500), default="")  # legacy: files saved to disk before file_data
+    # The original file lives in the database so serverless deployments need no disk. Loaded only when asked for.
+    file_data: Mapped[Optional[bytes]] = deferred(mapped_column(LargeBinary, nullable=True))
     status: Mapped[str] = mapped_column(String(20), default=DocStatus.PENDING, index=True)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     page_count: Mapped[int] = mapped_column(Integer, default=0)

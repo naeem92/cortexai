@@ -6,3 +6,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .DS_Store
+backend/.env.deploy
+.vercel
+backend/.db-password.tmp
+backend/.app-password

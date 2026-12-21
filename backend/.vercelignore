@@ -1,0 +1,9 @@
+# Never upload secrets, local data or the virtualenv
+.env*
+.app-password
+.db-password.tmp
+.venv
+data
+tests
+__pycache__
+.pytest_cache

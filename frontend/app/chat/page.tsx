@@ -17,7 +17,7 @@ import {
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Spinner } from "@/components/ui";
-import { api, streamChat, timeAgo, type Conversation, type KnowledgeBase, type Source } from "@/lib/api";
+import { api, streamChat, timeAgo, type Conversation, type KnowledgeBase, type Source, fileLink } from "@/lib/api";
 
 interface ChatMessage {
   id: string;
@@ -395,9 +395,7 @@ function SourceLink({ source }: { source: Source }) {
   const label = `[${source.rank}] ${source.filename}${source.page_number ? ` p.${source.page_number}` : ""}`;
   return source.document_id ? (
     <a
-      href={api.fileUrl(source.document_id, source.page_number)}
-      target="_blank"
-      rel="noreferrer"
+      {...fileLink(source.document_id, source.page_number)}
       className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 hover:border-brand-200"
     >
       {label}
@@ -445,9 +443,7 @@ function SourceList({ sources, highlight }: { sources: Source[]; highlight: numb
             </div>
             {s.document_id && (
               <a
-                href={api.fileUrl(s.document_id, s.page_number)}
-                target="_blank"
-                rel="noreferrer"
+                {...fileLink(s.document_id, s.page_number)}
                 className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 title="Open original document"
                 aria-label="Open original document"

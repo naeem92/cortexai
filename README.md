@@ -2,7 +2,7 @@
 
 A RAG (retrieval-augmented generation) knowledge assistant. Upload PDF, DOCX, TXT or Markdown files into knowledge bases, then ask questions and get answers that cite the exact passages they came from. Answers and embeddings come from the **Google Gemini API**; your files, database and search index stay in the project's local `backend/data/` folder.
 
-**Stack:** Next.js 16 + Tailwind CSS (frontend) · FastAPI + SQLAlchemy/SQLite (backend) · ChromaDB (vector search) · Google Gemini API (`gemini-flash-lite-latest` for answers, `gemini-embedding-001` for embeddings) · PyMuPDF / python-docx (text extraction)
+**Stack:** Next.js 16 + Tailwind CSS (frontend) · FastAPI + SQLAlchemy (backend) · SQLite + ChromaDB on your computer, or Supabase Postgres + pgvector when deployed · Google Gemini API (`gemini-flash-lite-latest` for answers, `gemini-embedding-001` for embeddings) · PyMuPDF / python-docx (text extraction)
 
 ## Requirements
 
@@ -19,7 +19,7 @@ Create a key at https://aistudio.google.com/apikey.
 ```bash
 cd backend
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-local.txt
 cp .env.example .env          # then paste your key after GEMINI_API_KEY=
 .venv/bin/uvicorn app.main:app --reload --reload-include .env --port 8000
 ```
@@ -46,9 +46,10 @@ Backend settings live in `backend/.env` (copy from `backend/.env.example`):
 | `GEMINI_CHAT_MODEL` | `gemini-flash-lite-latest` | Model that writes answers |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Model that turns text into vectors for search |
 | `MAX_UPLOAD_MB` | `20` | Largest file accepted |
-| `DATABASE_URL` | `sqlite:///./data/cortexai.db` | SQLite database |
-| `UPLOAD_DIR` | `./data/uploads` | Where uploaded files are stored |
-| `CHROMA_DIR` | `./data/chroma` | Where the vector index is stored |
+| `APP_PASSWORD` | *(empty)* | Password for the whole app. Empty means no login, for use on your own computer only. Required on Vercel. |
+| `DATABASE_URL` | `sqlite:///./data/cortexai.db` | SQLite locally, or a Supabase Postgres URI (see Deploy) |
+| `CHROMA_DIR` | `./data/chroma` | Where the local vector index is stored (not used with Postgres) |
+| `CORS_ORIGIN_REGEX` | localhost, any port | Which web pages may call the API |
 
 Frontend: `frontend/.env.example` holds `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api/v1`), needed only if the backend runs elsewhere.
 
@@ -74,14 +75,14 @@ The free tier has low rate limits, roughly 100 requests and 30,000 embedding tok
 
 | Step | Where |
 |---|---|
-| Upload: type/size/signature checks, stored under a server-generated name | `backend/app/api/documents.py` |
+| Upload: type/size/signature checks; the original file is stored in the database | `backend/app/api/documents.py` |
 | Extract text with page numbers (PDF, running headers/footers removed), headings + tables (DOCX) | `backend/app/services/extraction.py` |
 | Chunk (~300 tokens, ~50 overlap; headings → paragraphs → sentences), each prefixed with its section, e.g. `[SECTION 7 Compensation & Benefits › 7.3 Leave]` | `backend/app/services/chunking.py` |
-| Embed with Gemini and store in ChromaDB (one collection per embedding model) | `backend/app/services/ingestion.py`, `llm.py`, `vectorstore.py` |
+| Embed with Gemini; store vectors in ChromaDB (local) or pgvector (Postgres), kept apart per embedding model | `backend/app/services/ingestion.py`, `llm.py`, `vectorstore.py` |
 | Retrieve top-k by cosine similarity, filtered by knowledge base and a relevance cut-off | `backend/app/services/retrieval.py` |
 | Grounded prompt; retrieved text is wrapped as untrusted `<source>` content | `backend/app/services/generation.py` |
 | Stream the answer + sources (NDJSON), save history and citations | `backend/app/api/chat.py` |
-| Read-only browser for the SQLite tables (the **Database** page) | `backend/app/api/database.py` |
+| Read-only browser for the database tables (the **Database** page) | `backend/app/api/database.py` |
 
 If no passage passes the relevance cut-off, CortexAI answers "I could not find the answer…" without calling the model.
 
@@ -91,13 +92,33 @@ If no passage passes the relevance cut-off, CortexAI answers "I could not find t
 cd backend && .venv/bin/python -m pytest -q
 ```
 
-The tests need no API key and make no network calls. They use a fake embedding model, a fake answer model, and a fake Gemini server. They cover chunking and section labels, PDF/DOCX/TXT extraction, the upload → index → ask → cite flow, abstaining, knowledge-base filtering, re-indexing without duplicates, deletion, upload validation, the read-only database view, and Gemini request handling: batching, rate-limit and overload retries, a bad or missing key, and blocked answers.
+The tests need no API key and make no network calls. They use a fake embedding model, a fake answer model, and a fake Gemini server. They cover chunking and section labels, PDF/DOCX/TXT extraction, the upload → index → ask → cite flow, abstaining, knowledge-base filtering, re-indexing without duplicates, deletion, upload validation, the read-only database view, the password check, indexing on Vercel, and Gemini request handling: batching, rate-limit and overload retries, a bad or missing key, and blocked answers.
 
 ## Data and privacy
 
-- **Stored locally:** uploaded files, the SQLite database and the ChromaDB index, all in `backend/data/` (git-ignored). Back up that folder.
+- **Where data is stored:** on your computer, the SQLite database (including uploaded files) and the ChromaDB index are in `backend/data/` (git-ignored); back up that folder. When deployed, everything is in your Supabase database.
 - **Sent to Google:** the text of your documents (when indexing) and your questions with the retrieved passages (when answering) go to the Gemini API. On the free tier, Google may use this content to improve its products, so don't upload confidential documents unless your Google terms allow it.
-- **No login:** CortexAI is single-user. The API accepts browser requests only from `localhost` pages and uvicorn listens on 127.0.0.1 by default. Don't expose it to the internet.
+- **Login:** with `APP_PASSWORD` set, every API request needs that password, and the web app asks for it once per browser. Without it (the local default) there is no login; the API then accepts browser requests only from `localhost` pages and uvicorn listens on 127.0.0.1. Anyone with the password sees everything: there are no separate user accounts.
+
+## Deploy (Vercel + Supabase)
+
+The backend and frontend are two Vercel projects. Supabase Postgres holds the tables, the uploaded files and the pgvector index, because Vercel functions keep no files between requests.
+
+1. **Supabase:** create a project, then click **Connect → Transaction pooler** and copy the URI (port 6543). The backend creates its tables, the `vector` extension and the search index on first start. It also turns on row-level security, so Supabase's public Data API can't read the tables.
+2. **Backend** (Vercel project with root `backend/`). Set these environment variables:
+   - `DATABASE_URL`: the pooler URI.
+   - `GEMINI_API_KEY`: your Gemini API key.
+   - `APP_PASSWORD`: a long random password.
+   - `MAX_UPLOAD_MB=4`: Vercel rejects request bodies over 4.5 MB.
+   - `CORS_ORIGIN_REGEX`: your frontend's address, e.g. `https://cortexai\.vercel\.app`.
+
+   `backend/vercel.json` runs the function in Frankfurt (`fra1`); change it to the region nearest your database.
+3. **Frontend** (Vercel project with root `frontend/`): set `NEXT_PUBLIC_API_URL=https://<backend address>/api/v1`.
+
+**On Vercel:**
+- **Indexing:** a document is indexed during its upload request, so the upload takes as long as indexing does. The limit is 5 minutes per request.
+- **Stuck documents:** a document left "processing" by a timeout can be retried after 10 minutes.
+- **No API explorer:** `/docs` is turned off.
 
 ## Not built yet
 

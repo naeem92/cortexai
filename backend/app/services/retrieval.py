@@ -22,7 +22,7 @@ def retrieve(db: Session, question: str, knowledge_base_ids: Optional[List[str]]
     embedding = llm.embed_query(question, rt.embed_model)
     nearest = [
         (cid, dist)
-        for cid, dist in vectorstore.search(rt.embed_model, embedding, rt.top_k, knowledge_base_ids)
+        for cid, dist in vectorstore.search(db, rt.embed_model, embedding, rt.top_k, knowledge_base_ids)
         if dist <= rt.max_distance
     ]
     if not nearest:

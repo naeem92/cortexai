@@ -1,0 +1,4 @@
+-r requirements.txt
+chromadb==1.5.9  # vector store for the local SQLite setup
+# tests
+pytest

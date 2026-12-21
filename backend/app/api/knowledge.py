@@ -60,6 +60,6 @@ def delete_knowledge_base(kb_id: str, db: Session = Depends(get_db)):
     if kb is None:
         raise HTTPException(404, "Knowledge base not found")
     for doc in kb.documents:
-        purge_document(doc)
+        purge_document(db, doc)
     db.delete(kb)
     db.commit()

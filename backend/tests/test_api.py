@@ -1,5 +1,5 @@
 import json
-from pathlib import Path
+from datetime import timedelta
 
 from app.config import settings
 from app.runtime import Runtime
@@ -78,15 +78,15 @@ def test_reindex_replaces_chunks_and_delete_removes_everything(client):
     kb = make_kb(client)
     doc_id = upload(client, kb).json()["id"]
     n = client.get(f"/api/v1/documents/{doc_id}").json()["chunk_count"]
-    before = vectorstore.count(embed_model())
+    before = vectorstore.count(None, embed_model())
     assert client.post(f"/api/v1/documents/{doc_id}/reindex").status_code == 200
-    assert vectorstore.count(embed_model()) == before  # replaced, not duplicated
+    assert vectorstore.count(None, embed_model()) == before  # replaced, not duplicated
     assert len(client.get(f"/api/v1/documents/{doc_id}/chunks").json()) == n
 
-    assert list(Path(settings.upload_dir).glob(f"{doc_id}*"))
+    original = client.get(f"/api/v1/documents/{doc_id}/file")
+    assert original.content == POLICY.encode() and original.headers["content-type"].startswith("text/plain")
     assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 204
-    assert not list(Path(settings.upload_dir).glob(f"{doc_id}*"))
-    assert vectorstore.count(embed_model()) == before - n
+    assert vectorstore.count(None, embed_model()) == before - n
     assert client.get(f"/api/v1/documents/{doc_id}").status_code == 404
 
 
@@ -98,7 +98,7 @@ def test_rejects_bad_uploads(client, monkeypatch):
     assert upload(client, "missing-kb").status_code == 404
     monkeypatch.setattr(settings, "max_upload_mb", 0)
     assert upload(client, kb).status_code == 413
-    assert not any(Path(settings.upload_dir).glob("*.exe"))
+    assert not {d["filename"] for d in client.get(f"/api/v1/documents?knowledge_base_id={kb}").json()}
 
 
 def test_path_in_filename_is_ignored(client):
@@ -152,9 +152,46 @@ def test_database_view_is_read_only_and_paginated(client):
     page = client.get("/api/v1/database/tables/documents", params={"limit": 1}).json()
     assert page["total"] == tables["documents"]["row_count"] and len(page["rows"]) == 1
     assert page["rows"][0]["filename"] == "policy.txt"  # newest first
+    # the stored file is shown by size, never sent as bytes (a PDF's bytes can't be encoded as JSON)
+    assert page["rows"][0]["file_data"] == f"(file, {len(POLICY.encode()):,} bytes)"
 
     assert client.get("/api/v1/database/tables/sqlite_master").status_code == 404
     assert client.get("/api/v1/database/tables/documents;drop table documents").status_code == 404
     assert client.get("/api/v1/database/tables/documents", params={"limit": 1000}).status_code == 422
     for method in ("post", "put", "patch", "delete"):
         assert getattr(client, method)("/api/v1/database/tables/documents").status_code == 405
+
+
+def test_password_is_required_when_set(client, monkeypatch):
+    monkeypatch.setattr(settings, "app_password", "s3cret-pass")
+    assert client.get("/api/v1/health").status_code == 401
+    assert client.get("/api/v1/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get("/api/v1/health", headers={"Authorization": "Bearer s3cret-pass"}).status_code == 200
+
+
+def test_vercel_refuses_to_run_without_a_password(client, monkeypatch):
+    monkeypatch.setattr(settings, "vercel", True)
+    assert client.get("/api/v1/health").status_code == 503
+
+
+def test_vercel_indexes_before_replying_and_stuck_jobs_can_be_retried(client, monkeypatch):
+    from app.db import SessionLocal
+    from app.models import DocStatus, Document, _now
+
+    monkeypatch.setattr(settings, "vercel", True)
+    monkeypatch.setattr(settings, "app_password", "pw")
+    auth = {"Authorization": "Bearer pw"}
+    kb = client.post("/api/v1/knowledge-bases", json={"name": "KB"}, headers=auth).json()["id"]
+    doc = client.post(
+        "/api/v1/documents", data={"knowledge_base_id": kb}, files={"file": ("p.txt", POLICY.encode())}, headers=auth
+    ).json()
+    assert doc["status"] == "indexed"  # no background work on serverless
+
+    with SessionLocal() as db:
+        db.get(Document, doc["id"]).status = DocStatus.PROCESSING
+        db.commit()
+    assert client.post(f"/api/v1/documents/{doc['id']}/reindex", headers=auth).status_code == 409
+    with SessionLocal() as db:  # a job killed by the function time limit never finishes
+        db.query(Document).filter_by(id=doc["id"]).update({"updated_at": _now() - timedelta(minutes=11)})
+        db.commit()
+    assert client.post(f"/api/v1/documents/{doc['id']}/reindex", headers=auth).json()["status"] == "indexed"

@@ -10,9 +10,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
 
     app_env: str = "development"
+    vercel: bool = False  # Vercel sets VERCEL=1: no disk, no background work after a response
+    # Shared password for the whole app. Empty = no login (local use only); required on Vercel.
+    app_password: str = ""
     data_dir: Path = BASE_DIR / "data"
     database_url: str = ""  # defaults to sqlite in data_dir
-    upload_dir: Path = Path("")  # defaults to data_dir/uploads
     chroma_dir: Path = Path("")  # defaults to data_dir/chroma
 
     llm_provider: str = "gemini"  # Google Gemini API; "ollama" remains available for a local model
@@ -36,14 +38,18 @@ class Settings(BaseSettings):
     # Only pages served from this machine may call the API.
     cors_origin_regex: str = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
 
+    @property
+    def is_postgres(self) -> bool:
+        return self.database_url.startswith("postgresql")
+
     def model_post_init(self, __context) -> None:
         self.llm_provider = self.llm_provider.strip().lower()
         if self.llm_provider not in ("ollama", "gemini"):
             raise ValueError("LLM_PROVIDER must be 'ollama' or 'gemini'")
         if not self.database_url:
             self.database_url = f"sqlite:///{self.data_dir / 'cortexai.db'}"
-        if str(self.upload_dir) in ("", "."):
-            self.upload_dir = self.data_dir / "uploads"
+        if self.database_url.startswith(("postgres://", "postgresql://")):  # as Supabase gives it
+            self.database_url = "postgresql+psycopg://" + self.database_url.split("://", 1)[1]
         if str(self.chroma_dir) in ("", "."):
             self.chroma_dir = self.data_dir / "chroma"
 

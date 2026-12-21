@@ -1,7 +1,7 @@
 """Turn an uploaded file into (page_number, text) pairs."""
 
 import re
-from pathlib import Path
+from io import BytesIO
 from typing import List, Optional, Tuple
 
 ALLOWED_TYPES = {".pdf": "pdf", ".docx": "docx", ".txt": "txt", ".md": "md"}
@@ -45,19 +45,19 @@ def strip_repeated_lines(pages: Pages) -> Pages:
     ]
 
 
-def _pdf(path: Path) -> Pages:
+def _pdf(data: bytes) -> Pages:
     import fitz  # PyMuPDF
 
-    with fitz.open(path) as pdf:
+    with fitz.open(stream=data, filetype="pdf") as pdf:
         return strip_repeated_lines([(i + 1, page.get_text("text")) for i, page in enumerate(pdf)])
 
 
-def _docx(path: Path) -> Pages:
+def _docx(data: bytes) -> Pages:
     import docx
     from docx.table import Table
 
     parts = []
-    for block in docx.Document(str(path)).iter_inner_content():  # paragraphs and tables in reading order
+    for block in docx.Document(BytesIO(data)).iter_inner_content():  # paragraphs and tables in reading order
         if isinstance(block, Table):
             for row in block.rows:
                 cells = [c.text.strip() for c in row.cells]
@@ -68,8 +68,7 @@ def _docx(path: Path) -> Pages:
     return [(None, "\n\n".join(p for p in parts if p.strip()))]
 
 
-def _text(path: Path) -> Pages:
-    raw = path.read_bytes()
+def _text(raw: bytes) -> Pages:
     for encoding in ("utf-8-sig", "cp1252"):
         try:
             return [(None, raw.decode(encoding))]
@@ -78,7 +77,7 @@ def _text(path: Path) -> Pages:
     return [(None, raw.decode("utf-8", errors="replace"))]
 
 
-def extract(path: Path, file_type: str) -> Pages:
+def extract(data: bytes, file_type: str) -> Pages:
     reader = {"pdf": _pdf, "docx": _docx, "txt": _text, "md": _text}[file_type]
-    pages = [(n, clean(t)) for n, t in reader(path)]
+    pages = [(n, clean(t)) for n, t in reader(data)]
     return [(n, t) for n, t in pages if t]
