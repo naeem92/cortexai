@@ -10,7 +10,6 @@ import time
 from typing import Iterator, List, Optional
 
 import httpx
-import ollama
 
 from app.config import settings
 
@@ -41,7 +40,7 @@ def list_models() -> List[str]:
     if _gemini():
         res = _gemini_request("GET", "/models", attempts=1, patient=False, params={"pageSize": 1000})
         return [m["name"].split("/", 1)[-1] for m in res.json().get("models", [])]
-    return [m.model for m in _ollama.list().models]
+    return [m.model for m in _ollama().list().models]
 
 
 def friendly_error(exc: Exception) -> str:
@@ -61,19 +60,29 @@ def friendly_error(exc: Exception) -> str:
 
 # --- Ollama -----------------------------------------------------------------
 
-_ollama = ollama.Client(host=settings.ollama_base_url, timeout=300)
+_ollama_client = None
+
+
+def _ollama():
+    """Created on first use, so the `ollama` package is only needed when LLM_PROVIDER=ollama."""
+    global _ollama_client
+    if _ollama_client is None:
+        import ollama
+
+        _ollama_client = ollama.Client(host=settings.ollama_base_url, timeout=300)
+    return _ollama_client
 
 
 def _ollama_embed(texts: List[str], model: str, kind: str, batch_size: int = 16) -> List[List[float]]:
     prefix = f"{kind}: " if "nomic" in model else ""  # nomic-embed-text is trained with task prefixes
     out: List[List[float]] = []
     for i in range(0, len(texts), batch_size):
-        out.extend(_ollama.embed(model=model, input=[prefix + t for t in texts[i : i + batch_size]]).embeddings)
+        out.extend(_ollama().embed(model=model, input=[prefix + t for t in texts[i : i + batch_size]]).embeddings)
     return out
 
 
 def _ollama_chat(messages: List[dict], model: str) -> Iterator[str]:
-    for part in _ollama.chat(model=model, messages=messages, stream=True, options={"temperature": 0.1}):
+    for part in _ollama().chat(model=model, messages=messages, stream=True, options={"temperature": 0.1}):
         if part.message.content:
             yield part.message.content
 

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     upload_dir: Path = Path("")  # defaults to data_dir/uploads
     chroma_dir: Path = Path("")  # defaults to data_dir/chroma
 
-    llm_provider: str = "ollama"  # "ollama" (local, private) or "gemini" (Google API; document text leaves this computer)
+    llm_provider: str = "gemini"  # Google Gemini API; "ollama" remains available for a local model
     gemini_api_key: str = ""
     gemini_chat_model: str = "gemini-flash-lite-latest"  # gemini-flash-latest hung on 2026-12-21
     gemini_embed_model: str = "gemini-embedding-001"
