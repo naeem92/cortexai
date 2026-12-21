@@ -1,0 +1,42 @@
+from dataclasses import dataclass
+from typing import List, Optional
+
+from sqlalchemy.orm import Session
+
+from app.models import DocumentChunk
+from app.runtime import Runtime
+from app.services import llm, vectorstore
+
+
+@dataclass
+class Hit:
+    chunk_id: str
+    document_id: str
+    filename: str
+    page_number: Optional[int]
+    content: str
+    score: float  # cosine similarity, 1 = identical
+
+
+def retrieve(db: Session, question: str, knowledge_base_ids: Optional[List[str]], rt: Runtime) -> List[Hit]:
+    embedding = llm.embed_query(question, rt.embed_model)
+    nearest = [
+        (cid, dist)
+        for cid, dist in vectorstore.search(rt.embed_model, embedding, rt.top_k, knowledge_base_ids)
+        if dist <= rt.max_distance
+    ]
+    if not nearest:
+        return []
+    rows = {c.id: c for c in db.query(DocumentChunk).filter(DocumentChunk.id.in_([cid for cid, _ in nearest]))}
+    return [
+        Hit(
+            chunk_id=cid,
+            document_id=rows[cid].document_id,
+            filename=rows[cid].document.filename,
+            page_number=rows[cid].page_number,
+            content=rows[cid].content,
+            score=round(1 - dist, 4),
+        )
+        for cid, dist in nearest
+        if cid in rows  # skip vectors whose chunk row is gone
+    ]

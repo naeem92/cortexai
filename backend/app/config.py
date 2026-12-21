@@ -1,0 +1,51 @@
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    """Static configuration from environment / backend/.env (see .env.example)."""
+
+    model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
+
+    app_env: str = "development"
+    data_dir: Path = BASE_DIR / "data"
+    database_url: str = ""  # defaults to sqlite in data_dir
+    upload_dir: Path = Path("")  # defaults to data_dir/uploads
+    chroma_dir: Path = Path("")  # defaults to data_dir/chroma
+
+    llm_provider: str = "ollama"  # "ollama" (local, private) or "gemini" (Google API; document text leaves this computer)
+    gemini_api_key: str = ""
+    gemini_chat_model: str = "gemini-flash-lite-latest"  # gemini-flash-latest hung on 2026-12-21
+    gemini_embed_model: str = "gemini-embedding-001"
+
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_chat_model: str = "qwen2.5:3b"
+    ollama_embed_model: str = "nomic-embed-text"
+
+    max_upload_mb: int = 20
+    # ~4 characters per token: 1200 chars ≈ 300 tokens, 200 chars ≈ 50 tokens overlap. Chosen by measurement on a
+    # 20-page handbook: with section breadcrumbs, same top-3 hit rate as 600 tokens, more on-topic sources.
+    chunk_size_chars: int = 1200
+    chunk_overlap_chars: int = 200
+    top_k: int = 6
+    # Cosine distance (0 = identical). Chunks farther than this are ignored. Tune on real questions.
+    max_distance: float = 0.75
+
+    # Only pages served from this machine may call the API.
+    cors_origin_regex: str = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
+
+    def model_post_init(self, __context) -> None:
+        self.llm_provider = self.llm_provider.strip().lower()
+        if self.llm_provider not in ("ollama", "gemini"):
+            raise ValueError("LLM_PROVIDER must be 'ollama' or 'gemini'")
+        if not self.database_url:
+            self.database_url = f"sqlite:///{self.data_dir / 'cortexai.db'}"
+        if str(self.upload_dir) in ("", "."):
+            self.upload_dir = self.data_dir / "uploads"
+        if str(self.chroma_dir) in ("", "."):
+            self.chroma_dir = self.data_dir / "chroma"
+
+
+settings = Settings()

@@ -1,0 +1,198 @@
+"""Model provider: local Ollama (default) or Google Gemini (LLM_PROVIDER=gemini in backend/.env).
+
+Every caller uses the four public functions below; they dispatch on the configured provider.
+"""
+
+import json
+import logging
+import re
+import time
+from typing import Iterator, List, Optional
+
+import httpx
+import ollama
+
+from app.config import settings
+
+log = logging.getLogger("cortexai.llm")
+
+
+def _gemini() -> bool:
+    return settings.llm_provider == "gemini"
+
+
+def embed_documents(texts: List[str], model: str) -> List[List[float]]:
+    if _gemini():
+        return _gemini_embed(texts, model, "RETRIEVAL_DOCUMENT", attempts=8, patient=True)  # background job
+    return _ollama_embed(texts, model, "search_document")
+
+
+def embed_query(text: str, model: str) -> List[float]:
+    if _gemini():
+        return _gemini_embed([text], model, "RETRIEVAL_QUERY", attempts=3, patient=False)[0]  # a user is waiting
+    return _ollama_embed([text], model, "search_query")[0]
+
+
+def chat_stream(messages: List[dict], model: str) -> Iterator[str]:
+    return _gemini_chat(messages, model) if _gemini() else _ollama_chat(messages, model)
+
+
+def list_models() -> List[str]:
+    if _gemini():
+        res = _gemini_request("GET", "/models", attempts=1, patient=False, params={"pageSize": 1000})
+        return [m["name"].split("/", 1)[-1] for m in res.json().get("models", [])]
+    return [m.model for m in _ollama.list().models]
+
+
+def friendly_error(exc: Exception) -> str:
+    if isinstance(exc, GeminiError):
+        return str(exc)
+    text = str(exc)
+    if isinstance(exc, httpx.TimeoutException):
+        return "Gemini didn't respond in time (the model may be overloaded). Try again, or pick another chat model in Settings."
+    if isinstance(exc, httpx.TransportError):
+        return "Could not reach the Gemini API. Check your internet connection."
+    if "connect" in text.lower() or isinstance(exc, ConnectionError):
+        return "Could not reach Ollama. Is it running (`ollama serve`)?"
+    if "not found" in text.lower() and "model" in text.lower():
+        return f"Model missing in Ollama: {text}. Run `ollama pull <model>`."
+    return text[:500] or type(exc).__name__
+
+
+# --- Ollama -----------------------------------------------------------------
+
+_ollama = ollama.Client(host=settings.ollama_base_url, timeout=300)
+
+
+def _ollama_embed(texts: List[str], model: str, kind: str, batch_size: int = 16) -> List[List[float]]:
+    prefix = f"{kind}: " if "nomic" in model else ""  # nomic-embed-text is trained with task prefixes
+    out: List[List[float]] = []
+    for i in range(0, len(texts), batch_size):
+        out.extend(_ollama.embed(model=model, input=[prefix + t for t in texts[i : i + batch_size]]).embeddings)
+    return out
+
+
+def _ollama_chat(messages: List[dict], model: str) -> Iterator[str]:
+    for part in _ollama.chat(model=model, messages=messages, stream=True, options={"temperature": 0.1}):
+        if part.message.content:
+            yield part.message.content
+
+
+# --- Gemini (REST: https://ai.google.dev/api) -------------------------------
+
+_http = httpx.Client(base_url="https://generativelanguage.googleapis.com/v1beta", timeout=httpx.Timeout(60, connect=10))
+EMBED_BATCH = 20  # ~12k tokens per request; the free tier allows roughly 30k embedding tokens per minute
+EMBED_DIMENSIONS = 768
+CHAT_ATTEMPTS = 3
+OVERLOADED = (500, 502, 503, 504)
+
+
+class GeminiError(Exception):
+    pass
+
+
+def _headers() -> dict:
+    if not settings.gemini_api_key:
+        raise GeminiError("GEMINI_API_KEY is not set. Add it to backend/.env and restart the backend.")
+    return {"x-goog-api-key": settings.gemini_api_key}
+
+
+def _error_message(res: httpx.Response) -> str:
+    try:
+        message = res.json()["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        message = res.text[:300]
+    if res.status_code == 429:
+        return "Gemini free-tier rate limit reached. Wait a minute, then retry."
+    if res.status_code in OVERLOADED:
+        return "Gemini is overloaded right now. Try again in a minute, or pick another chat model in Settings."
+    if res.status_code in (400, 401, 403) and "key" in message.lower():
+        return "Gemini rejected the API key. Check GEMINI_API_KEY in backend/.env."
+    if res.status_code == 404:
+        return f"Gemini model not found ({message}). Pick another model in Settings."
+    return f"Gemini error {res.status_code}: {message}"
+
+
+def _retry_delay(res: httpx.Response) -> float:
+    match = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', res.text)  # google.rpc.RetryInfo
+    return min(float(match.group(1)) + 1 if match else 20.0, 65.0)
+
+
+def _backoff(res: httpx.Response, attempt: int, patient: bool) -> Optional[float]:
+    """Seconds to wait before retrying, or None to give up. Only background work waits out rate limits."""
+    if res.status_code in OVERLOADED:  # "model is experiencing high demand" is usually over in seconds
+        return 2.0 * attempt
+    if res.status_code == 429 and patient:
+        return _retry_delay(res)
+    return None
+
+
+def _send(request: httpx.Request, attempts: int, patient: bool, stream: bool = False) -> httpx.Response:
+    for attempt in range(1, attempts + 1):
+        res = _http.send(request, stream=stream)
+        if res.status_code < 400:
+            return res
+        res.read()
+        res.close()
+        delay = _backoff(res, attempt, patient)
+        if delay is None or attempt == attempts:
+            break
+        log.info("Gemini returned %d; retrying in %.0fs (attempt %d/%d)", res.status_code, delay, attempt, attempts)
+        time.sleep(delay)
+    raise GeminiError(_error_message(res))
+
+
+def _gemini_request(method: str, path: str, attempts: int, patient: bool, **kwargs) -> httpx.Response:
+    return _send(_http.build_request(method, path, headers=_headers(), **kwargs), attempts, patient)
+
+
+def _gemini_embed(texts: List[str], model: str, task: str, attempts: int, patient: bool) -> List[List[float]]:
+    out: List[List[float]] = []
+    for i in range(0, len(texts), EMBED_BATCH):
+        requests = [
+            {
+                "model": f"models/{model}",
+                "content": {"parts": [{"text": t}]},
+                "taskType": task,
+                "outputDimensionality": EMBED_DIMENSIONS,
+            }
+            for t in texts[i : i + EMBED_BATCH]
+        ]
+        res = _gemini_request(
+            "POST", f"/models/{model}:batchEmbedContents", attempts, patient, json={"requests": requests}
+        )
+        out.extend(e["values"] for e in res.json()["embeddings"])
+    return out
+
+
+def _gemini_chat(messages: List[dict], model: str) -> Iterator[str]:
+    body = {
+        "systemInstruction": {"parts": [{"text": "\n\n".join(m["content"] for m in messages if m["role"] == "system")}]},
+        "contents": [
+            {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+            for m in messages
+            if m["role"] != "system"
+        ],
+        "generationConfig": {"temperature": 0.1},
+    }
+    produced, finish = False, None
+    request = _http.build_request(
+        "POST", f"/models/{model}:streamGenerateContent", params={"alt": "sse"}, headers=_headers(), json=body
+    )
+    res = _send(request, CHAT_ATTEMPTS, patient=False, stream=True)
+    try:
+        for line in res.iter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = json.loads(line[5:])
+            finish = data.get("promptFeedback", {}).get("blockReason") or finish
+            for candidate in data.get("candidates", [])[:1]:
+                finish = candidate.get("finishReason") or finish
+                for part in candidate.get("content", {}).get("parts", []):
+                    if part.get("text") and not part.get("thought"):
+                        produced = True
+                        yield part["text"]
+    finally:
+        res.close()
+    if not produced:
+        raise GeminiError(f"Gemini returned no answer (reason: {finish or 'unknown'}).")

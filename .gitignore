@@ -1,0 +1,8 @@
+# Local data: databases, vectors and uploaded documents never go to Git
+backend/data/
+backend/.env
+backend/.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

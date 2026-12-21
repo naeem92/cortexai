@@ -1,0 +1,128 @@
+from pathlib import Path
+from typing import List, Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.db import get_db
+from app.models import DocStatus, Document, KnowledgeBase, _id
+from app.schemas import ChunkOut, DocumentOut
+from app.services import vectorstore
+from app.services.extraction import ALLOWED_TYPES, MAGIC
+from app.services.ingestion import index_document
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+READ_SIZE = 1024 * 1024
+
+
+def get_document(db: Session, document_id: str) -> Document:
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise HTTPException(404, "Document not found")
+    return doc
+
+
+def purge_document(doc: Document) -> None:
+    """Remove a document's vectors and stored file. The caller deletes the row."""
+    vectorstore.delete_document(doc.id)
+    Path(doc.storage_path).unlink(missing_ok=True)
+
+
+@router.post("", response_model=DocumentOut, status_code=201)
+async def upload_document(
+    background: BackgroundTasks,
+    file: UploadFile = File(...),
+    knowledge_base_id: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    if db.get(KnowledgeBase, knowledge_base_id) is None:
+        raise HTTPException(404, "Knowledge base not found")
+    filename = Path(file.filename or "").name.strip()  # never trust a client path
+    ext = Path(filename).suffix.lower()
+    if not filename or ext not in ALLOWED_TYPES:
+        raise HTTPException(415, f"Unsupported file type. Allowed: {', '.join(sorted(ALLOWED_TYPES))}")
+    file_type = ALLOWED_TYPES[ext]
+
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    doc_id = _id()
+    dest = settings.upload_dir / f"{doc_id}{ext}"  # server-generated name; original kept only as metadata
+    limit = settings.max_upload_mb * 1024 * 1024
+    size = 0
+    try:
+        with dest.open("wb") as out:
+            while block := await file.read(READ_SIZE):
+                if size == 0 and file_type in MAGIC and not block.startswith(MAGIC[file_type]):
+                    raise HTTPException(415, f"This file is not a valid {file_type.upper()}.")
+                size += len(block)
+                if size > limit:
+                    raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB.")
+                out.write(block)
+        if size == 0:
+            raise HTTPException(400, "The file is empty.")
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+
+    doc = Document(
+        id=doc_id,
+        knowledge_base_id=knowledge_base_id,
+        filename=filename[:255],
+        file_type=file_type,
+        file_size=size,
+        storage_path=str(dest),
+        status=DocStatus.PENDING,
+    )
+    db.add(doc)
+    db.commit()
+    background.add_task(index_document, doc.id)
+    return doc
+
+
+@router.get("", response_model=List[DocumentOut])
+def list_documents(knowledge_base_id: Optional[str] = None, db: Session = Depends(get_db)):
+    q = db.query(Document)
+    if knowledge_base_id:
+        q = q.filter_by(knowledge_base_id=knowledge_base_id)
+    return q.order_by(Document.created_at.desc()).all()
+
+
+@router.get("/{document_id}", response_model=DocumentOut)
+def read_document(document_id: str, db: Session = Depends(get_db)):
+    return get_document(db, document_id)
+
+
+@router.get("/{document_id}/chunks", response_model=List[ChunkOut])
+def read_chunks(document_id: str, db: Session = Depends(get_db)):
+    return get_document(db, document_id).chunks
+
+
+@router.get("/{document_id}/file")
+def download_file(document_id: str, db: Session = Depends(get_db)):
+    doc = get_document(db, document_id)
+    path = Path(doc.storage_path)
+    if not path.is_file():
+        raise HTTPException(404, "Stored file is missing")
+    # inline so PDFs open in the browser tab (citations link to #page=N)
+    return FileResponse(path, filename=doc.filename, content_disposition_type="inline")
+
+
+@router.post("/{document_id}/reindex", response_model=DocumentOut)
+def reindex_document(document_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
+    doc = get_document(db, document_id)
+    if doc.status == DocStatus.PROCESSING:
+        raise HTTPException(409, "This document is already being processed.")
+    doc.status, doc.error = DocStatus.PENDING, None
+    db.commit()
+    background.add_task(index_document, doc.id)
+    return doc
+
+
+@router.delete("/{document_id}", status_code=204)
+def delete_document(document_id: str, db: Session = Depends(get_db)):
+    doc = get_document(db, document_id)
+    purge_document(doc)
+    db.delete(doc)
+    db.commit()

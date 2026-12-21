@@ -1,0 +1,108 @@
+import json
+import logging
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from app.db import SessionLocal, get_db
+from app.models import Conversation, Message, MessageSource, _id, _now
+from app.runtime import get_runtime
+from app.schemas import ChatIn, ConversationDetail, ConversationOut
+from app.services import llm
+from app.services.generation import NOT_FOUND, build_messages
+from app.services.retrieval import retrieve
+
+router = APIRouter(tags=["chat"])
+log = logging.getLogger("cortexai.chat")
+
+HISTORY_TURNS = 6  # earlier messages sent to the model so follow-up questions make sense
+
+
+def _event(**data) -> str:
+    return json.dumps(data, default=str) + "\n"
+
+
+@router.post("/chat")
+def chat(body: ChatIn, db: Session = Depends(get_db)):
+    """Streams newline-delimited JSON events: conversation, sources, token*, done | error."""
+    question = body.question.strip()
+    if not question:
+        raise HTTPException(422, "Question is empty")
+    if body.conversation_id:
+        conv = db.get(Conversation, body.conversation_id)
+        if conv is None:
+            raise HTTPException(404, "Conversation not found")
+    else:
+        conv = Conversation(id=_id(), title=question[:80])
+        db.add(conv)
+    conv.knowledge_base_ids = body.knowledge_base_ids
+    history = [{"role": m.role, "content": m.content} for m in conv.messages[-HISTORY_TURNS:]]
+    db.add(Message(conversation_id=conv.id, role="user", content=question))
+    db.commit()
+    conv_id, kb_ids = conv.id, body.knowledge_base_ids or None
+
+    def stream():
+        # The request's session closes before streaming starts, so the stream uses its own.
+        sdb = SessionLocal()
+        msg_id, answer, hits, finished = _id(), [], [], False
+        try:
+            yield _event(type="conversation", conversation_id=conv_id)
+            rt = get_runtime(sdb)
+            hits = retrieve(sdb, question, kb_ids, rt)
+            yield _event(
+                type="sources",
+                sources=[
+                    {"rank": i, "document_id": h.document_id, "chunk_id": h.chunk_id, "filename": h.filename,
+                     "page_number": h.page_number, "content": h.content, "relevance_score": h.score}
+                    for i, h in enumerate(hits, start=1)
+                ],
+            )
+            tokens = llm.chat_stream(build_messages(question, hits, history), rt.chat_model) if hits else [NOT_FOUND]
+            for token in tokens:
+                answer.append(token)
+                yield _event(type="token", content=token)
+            finished = True
+        except Exception as exc:  # noqa: BLE001 - reported to the client as an error event
+            log.warning("chat failed: %s", type(exc).__name__)
+            yield _event(type="error", message=llm.friendly_error(exc))
+        finally:
+            conv_row = sdb.get(Conversation, conv_id)  # None if deleted mid-stream
+            if answer and conv_row is not None:  # keep partial answers too (e.g. the user stopped generation)
+                msg = Message(id=msg_id, conversation_id=conv_id, role="assistant", content="".join(answer))
+                msg.sources = [
+                    MessageSource(rank=i, document_id=h.document_id, chunk_id=h.chunk_id, filename=h.filename,
+                                  page_number=h.page_number, content=h.content, relevance_score=h.score)
+                    for i, h in enumerate(hits, start=1)
+                ]
+                sdb.add(msg)
+                conv_row.updated_at = _now()
+                sdb.commit()
+            sdb.close()
+        if finished:
+            yield _event(type="done", message_id=msg_id)
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+@router.get("/conversations", response_model=List[ConversationOut])
+def list_conversations(db: Session = Depends(get_db)):
+    return db.query(Conversation).order_by(Conversation.updated_at.desc()).all()
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
+def read_conversation(conversation_id: str, db: Session = Depends(get_db)):
+    conv = db.get(Conversation, conversation_id)
+    if conv is None:
+        raise HTTPException(404, "Conversation not found")
+    return conv
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: str, db: Session = Depends(get_db)):
+    conv = db.get(Conversation, conversation_id)
+    if conv is None:
+        raise HTTPException(404, "Conversation not found")
+    db.delete(conv)
+    db.commit()

@@ -1,0 +1,223 @@
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+
+export type DocStatus = "pending" | "processing" | "indexed" | "failed";
+
+export interface KnowledgeBase {
+  id: string;
+  name: string;
+  description: string;
+  created_at: string;
+  document_count: number;
+  indexed_count: number;
+  last_updated: string | null;
+}
+
+export interface Doc {
+  id: string;
+  knowledge_base_id: string;
+  filename: string;
+  file_type: string;
+  file_size: number;
+  status: DocStatus;
+  error: string | null;
+  page_count: number;
+  chunk_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Chunk {
+  id: string;
+  chunk_index: number;
+  page_number: number | null;
+  content: string;
+}
+
+export interface Source {
+  rank: number;
+  document_id: string | null;
+  chunk_id: string | null;
+  filename: string;
+  page_number: number | null;
+  content: string;
+  relevance_score: number;
+}
+
+export interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+  sources: Source[];
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  knowledge_base_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export type Provider = "ollama" | "gemini";
+
+export interface Health {
+  provider: Provider;
+  runtime: { reachable: boolean; models: string[]; error: string | null };
+  chat_model: string;
+  chat_model_ready: boolean;
+  embed_model: string;
+  embed_model_ready: boolean;
+}
+
+export interface Stats {
+  knowledge_bases: number;
+  documents: number;
+  documents_by_status: Record<DocStatus, number>;
+  chunks: number;
+  conversations: number;
+  questions: number;
+  storage_bytes: number;
+  recent_documents: Doc[];
+  recent_conversations: Conversation[];
+}
+
+export interface Settings {
+  provider: Provider;
+  chat_model: string;
+  embed_model: string;
+  top_k: number;
+  max_distance: number;
+  ollama_base_url: string;
+  data_dir: string;
+  max_upload_mb: number;
+}
+
+export interface DbTable {
+  name: string;
+  columns: string[];
+  row_count: number;
+}
+
+export interface DbPage {
+  name: string;
+  columns: string[];
+  total: number;
+  rows: Record<string, unknown>[];
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, init);
+  } catch {
+    throw new Error("Cannot reach the CortexAI backend. Is it running on port 8000?");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const detail = body?.detail;
+    throw new Error(
+      typeof detail === "string" ? detail : Array.isArray(detail) ? detail[0]?.msg : `Request failed (${res.status})`,
+    );
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  health: () => request<Health>("/health"),
+  stats: () => request<Stats>("/stats"),
+  settings: () => request<Settings>("/settings"),
+  saveSettings: (s: Pick<Settings, "chat_model" | "embed_model" | "top_k" | "max_distance">) =>
+    request<Settings>("/settings", json("PUT", s)),
+  reindexAll: () => request<{ queued: number }>("/settings/reindex-all", { method: "POST" }),
+
+  knowledgeBases: () => request<KnowledgeBase[]>("/knowledge-bases"),
+  knowledgeBase: (id: string) => request<KnowledgeBase>(`/knowledge-bases/${id}`),
+  createKnowledgeBase: (name: string, description: string) =>
+    request<KnowledgeBase>("/knowledge-bases", json("POST", { name, description })),
+  deleteKnowledgeBase: (id: string) => request<void>(`/knowledge-bases/${id}`, { method: "DELETE" }),
+
+  documents: (kbId?: string) => request<Doc[]>(`/documents${kbId ? `?knowledge_base_id=${kbId}` : ""}`),
+  chunks: (id: string) => request<Chunk[]>(`/documents/${id}/chunks`),
+  upload: (kbId: string, file: File) => {
+    const form = new FormData();
+    form.append("knowledge_base_id", kbId);
+    form.append("file", file);
+    return request<Doc>("/documents", { method: "POST", body: form });
+  },
+  reindex: (id: string) => request<Doc>(`/documents/${id}/reindex`, { method: "POST" }),
+  deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),
+  fileUrl: (id: string, page?: number | null) => `${API_URL}/documents/${id}/file${page ? `#page=${page}` : ""}`,
+
+  dbTables: () => request<DbTable[]>("/database/tables"),
+  dbRows: (name: string, limit: number, offset: number) =>
+    request<DbPage>(`/database/tables/${encodeURIComponent(name)}?limit=${limit}&offset=${offset}`),
+
+  conversations: () => request<Conversation[]>("/conversations"),
+  conversation: (id: string) => request<Conversation & { messages: Message[] }>(`/conversations/${id}`),
+  deleteConversation: (id: string) => request<void>(`/conversations/${id}`, { method: "DELETE" }),
+};
+
+export type ChatEvent =
+  | { type: "conversation"; conversation_id: string }
+  | { type: "sources"; sources: Source[] }
+  | { type: "token"; content: string }
+  | { type: "done"; message_id: string }
+  | { type: "error"; message: string };
+
+/** POST /chat and call onEvent for each newline-delimited JSON event as it streams in. */
+export async function streamChat(
+  body: { question: string; conversation_id?: string | null; knowledge_base_ids: string[] },
+  onEvent: (e: ChatEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/chat`, { ...json("POST", body), signal });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") return;
+    throw new Error("Cannot reach the CortexAI backend. Is it running on port 8000?");
+  }
+  if (!res.ok || !res.body) {
+    const detail = (await res.json().catch(() => null))?.detail;
+    throw new Error(typeof detail === "string" ? detail : `Chat failed (${res.status})`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) onEvent(JSON.parse(line));
+    }
+  } catch (e) {
+    if ((e as Error).name !== "AbortError") throw e;
+  }
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function timeAgo(iso: string): string {
+  // SQLite drops the timezone; the backend stores UTC.
+  const date = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
+  const s = Math.round((Date.now() - date.getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
+  return date.toLocaleDateString();
+}
