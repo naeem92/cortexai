@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
-from app.api import admin_users, auth, chat, database, documents, knowledge, system, whatsapp
+from app.api import admin_users, auth, chat, database, documents, knowledge, my_whatsapp, system, whatsapp
 from app.auth import current_user, require_admin
 from app.config import settings
 from app.db import Base, SessionLocal, engine
@@ -90,7 +90,7 @@ app.add_middleware(
 )
 app.include_router(auth.router, prefix="/api/v1")  # register and login are open; logout and me check the session
 # Signed in for everything else; each route also scopes its queries to that user (see app/api/*).
-for module in (system, knowledge, documents, chat):
+for module in (system, knowledge, documents, chat, my_whatsapp):
     app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(current_user)])
 app.include_router(system.admin, prefix="/api/v1", dependencies=[Depends(require_admin)])
 for module in (database, whatsapp, admin_users):  # the whole database, the one WhatsApp agent, every account: the owner's

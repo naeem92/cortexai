@@ -180,3 +180,21 @@ class Setting(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class WhatsAppAgent(Base):
+    """A user's own WhatsApp agent: their Agent API Key, encrypted, and where its poll has got to."""
+
+    __tablename__ = "whatsapp_agents"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
+    key_encrypted: Mapped[str] = mapped_column(Text)
+    key_fingerprint: Mapped[str] = mapped_column(String(64), unique=True)  # HMAC: spots a key already in use
+    key_hint: Mapped[str] = mapped_column(String(8))  # the last 4 characters, to recognise it
+    status: Mapped[str] = mapped_column(String(16), default="connected")  # connected | error
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_poll_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    poll_offset: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    since: Mapped[int] = mapped_column(Integer)  # unix time it was connected: older messages aren't answered
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

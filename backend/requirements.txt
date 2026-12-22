@@ -8,3 +8,4 @@ psycopg[binary]==3.2.13  # Postgres (Supabase) when DATABASE_URL points there
 httpx==0.28.1        # Gemini API client
 pymupdf==1.26.5
 python-docx==1.2.0
+cryptography==51.0.1  # encrypts each user's WhatsApp Agent API Key

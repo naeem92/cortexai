@@ -50,7 +50,8 @@ Backend settings live in `backend/.env` (copy from `backend/.env.example`):
 | `CHROMA_DIR` | `./data/chroma` | Where the local vector index is stored (not used with Postgres) |
 | `CORS_ORIGIN_REGEX` | localhost, any port | Which web pages may call the API |
 | `WHATSAPP_AGENT_API_KEY` | *(empty)* | Optional. Your WhatsApp agent's API key (see WhatsApp). Environment only. |
-| `WHATSAPP_POLL_SECRET` | *(empty)* | Optional. A long random string the scheduled poller sends; needed with the agent key. |
+| `WHATSAPP_POLL_SECRET` | *(empty)* | Optional. A long random string the scheduled poller sends; needed for any WhatsApp agent. |
+| `AGENT_KEY_SECRET` | *(empty)* | Needed for users' own WhatsApp agents. A long random string that encrypts their Agent API Keys; changing it means everyone reconnects. |
 
 Frontend: `frontend/.env.example` holds `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api/v1`), needed only if the backend runs elsewhere.
 
@@ -141,6 +142,10 @@ How it works, per Meta's Agent Platform manual:
 
 Answers go to Gemini like the web chat does, and share its free-tier quota.
 
+### Every user's private WhatsApp assistant
+
+Any user can open **WhatsApp**, paste their own agent's API key and click **Connect Agent**. The key is checked with WhatsApp, encrypted with `AGENT_KEY_SECRET`, and never shown again (only its last 4 characters). Their agent answers from all of their own knowledge bases, and their chats appear on that page. Because an agent only chats with its creator, this is a private assistant for that user, not a channel for customers. A key can be connected to one account only. The same 30-second schedule polls the owner's agent and every user's agent side by side. The owner sees each user's connection status under **Users**, but never their keys.
+
 ## Not built yet
 
-Keyword/hybrid search, reranking, website crawling, OCR for scanned PDFs, multi-user accounts, LangGraph agents, and Alembic migrations (the schema is created on startup).
+Keyword/hybrid search, reranking, website crawling, OCR for scanned PDFs, LangGraph agents, and Alembic migrations (the schema is created on startup).

@@ -28,7 +28,7 @@ import {
   type Message,
   type WaConversation,
 } from "@/lib/api";
-import { Avatar, OwnerBadge } from "../parts";
+import { AgentStatus, Avatar, OwnerBadge } from "../parts";
 
 type Tab = "overview" | "documents" | "chats" | "whatsapp" | "activity";
 const TABS: { id: Tab; label: string; icon: typeof Eye }[] = [
@@ -123,7 +123,21 @@ export default function AccountPage() {
             )}
             {tab === "documents" && <Documents userId={id} />}
             {tab === "chats" && <Chats userId={id} initial={openChat} />}
-            {tab === "whatsapp" && <WhatsApp userId={id} isOwner={account.is_admin} />}
+            {tab === "whatsapp" && (
+              <>
+                <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                  <span className="text-sm font-medium text-slate-900">WhatsApp agent</span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                    <AgentStatus conn={account.whatsapp} />
+                    {account.whatsapp.last_poll_at && <span>checked {timeAgo(account.whatsapp.last_poll_at)}</span>}
+                  </span>
+                  {account.whatsapp.status === "error" && account.whatsapp.error && (
+                    <p className="w-full text-xs text-rose-700">{account.whatsapp.error}</p>
+                  )}
+                </div>
+                <WhatsApp userId={id} isOwner={account.is_admin} />
+              </>
+            )}
             {tab === "activity" && <ActivityTab account={account} />}
           </div>
         </>
@@ -331,7 +345,7 @@ function WhatsApp({ userId, isOwner }: { userId: string; isOwner: boolean }) {
       <EmptyState icon={<MessageCircle className="size-5" />} title="No WhatsApp chats">
         {isOwner
           ? "Chats with your WhatsApp agent will show up here."
-          : "Meta only lets a WhatsApp agent chat with the person who created it, so only the owner has WhatsApp chats."}
+          : "Their private WhatsApp assistant's chats appear here once they connect an agent and message it."}
       </EmptyState>
     );
   return (

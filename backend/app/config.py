@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # poller sends. Environment only, never the database or the dashboard.
     whatsapp_agent_api_key: str = ""
     whatsapp_poll_secret: str = ""
+    # Encrypts the Agent API Keys users connect from their WhatsApp page. Any long random string; changing it
+    # makes every saved key unreadable, so users would have to connect again.
+    agent_key_secret: str = ""
 
     max_upload_mb: int = 20
     # ~4 characters per token: 1200 chars ≈ 300 tokens, 200 chars ≈ 50 tokens overlap. Chosen by measurement on a

@@ -1,13 +1,14 @@
 "use client";
 
 import { BarChart3, FlaskConical, Inbox, Plug, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ErrorBanner, Loading, PageHeader, Skeleton } from "@/components/ui";
-import { api, type KnowledgeBase, type WaConversation, type WhatsAppConfig } from "@/lib/api";
+import { api, auth, parseUser, USER_EVENT, type KnowledgeBase, type WaConversation, type WhatsAppConfig } from "@/lib/api";
 import { AgentTab } from "./agent-tab";
 import { AnalyticsTab } from "./analytics-tab";
 import { ConnectionTab } from "./connection-tab";
 import { ConversationsTab } from "./conversations-tab";
+import { MyWhatsApp } from "./my-whatsapp";
 import { isConnected, type Tab } from "./shared";
 import { TestTab } from "./test-tab";
 
@@ -19,7 +20,19 @@ const TABS: { id: Tab; label: string; icon: typeof Inbox }[] = [
   { id: "connection", label: "Connection", icon: Plug },
 ];
 
+const subscribeUser = (fn: () => void) => {
+  window.addEventListener(USER_EVENT, fn);
+  return () => window.removeEventListener(USER_EVENT, fn);
+};
+
+/** The owner manages the server's agent; every other user connects their own private assistant. */
 export default function WhatsAppPage() {
+  const user = parseUser(useSyncExternalStore(subscribeUser, auth.userCookie, () => null));
+  if (!user) return null;
+  return user.is_admin ? <OwnerWhatsApp /> : <MyWhatsApp />;
+}
+
+function OwnerWhatsApp() {
   const [config, setConfig] = useState<WhatsAppConfig | null>(null);
   const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
   const [convs, setConvs] = useState<WaConversation[] | null>(null);
@@ -35,7 +48,14 @@ export default function WhatsAppPage() {
       .catch((e: Error) => setError(e.message));
   }, []);
 
-  const loadConvs = useCallback(() => api.whatsapp.conversations().then(setConvs).catch(() => {}), []);
+  const loadConvs = useCallback(
+    () =>
+      api.whatsapp
+        .conversations()
+        .then(setConvs)
+        .catch(() => {}),
+    [],
+  );
   const current: Tab = tab ?? (config && !isConnected(config) ? "connection" : "conversations");
   useEffect(() => {
     loadConvs();

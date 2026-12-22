@@ -13,7 +13,7 @@ export interface SessionUser {
 
 export const PUBLIC_PATHS = ["/login", "/register"];
 /** App-wide pages only the workspace owner may open; the backend refuses everyone else anyway. */
-export const ADMIN_PATHS = ["/users", "/whatsapp", "/database", "/settings"];
+export const ADMIN_PATHS = ["/users", "/database", "/settings"];
 
 export const isAdminPath = (pathname: string) => ADMIN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 

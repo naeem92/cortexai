@@ -219,12 +219,23 @@ export interface Account extends SessionUser {
   last_login_at: string | null;
 }
 
+/** A WhatsApp agent connection. `key_hint` (the key's last 4 characters) is only ever sent to its own user. */
+export interface AgentConnection {
+  status: "connected" | "disconnected" | "error";
+  key_hint?: string | null;
+  error: string | null;
+  connected_at: string | null;
+  last_poll_at: string | null;
+}
+
 export interface AccountRow extends Account {
   documents: number;
   conversations: number;
+  whatsapp: AgentConnection;
 }
 
 export interface AccountDetail extends Account {
+  whatsapp: AgentConnection;
   stats: Stats;
   activity: {
     signed_in_devices: number;
@@ -336,6 +347,14 @@ export const api = {
   dbRows: (name: string, limit: number, offset: number) =>
     request<DbPage>(`/database/tables/${encodeURIComponent(name)}?limit=${limit}&offset=${offset}`),
 
+  /** Your own WhatsApp agent (every user). */
+  myWhatsapp: {
+    status: () => request<AgentConnection>("/my/whatsapp"),
+    connect: (apiKey: string) => request<AgentConnection>("/my/whatsapp", json("PUT", { api_key: apiKey })),
+    disconnect: () => request<void>("/my/whatsapp", { method: "DELETE" }),
+    conversations: () => request<WaConversation[]>("/my/whatsapp/conversations"),
+    conversation: (id: string) => request<WaConversationDetail>(`/my/whatsapp/conversations/${id}`),
+  },
   whatsapp: {
     config: () => request<WhatsAppConfig>("/whatsapp/config"),
     saveConfig: (values: WhatsAppConfigUpdate) => request<WhatsAppConfig>("/whatsapp/config", json("PUT", values)),

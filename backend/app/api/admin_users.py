@@ -14,9 +14,12 @@ from sqlalchemy.orm import Session
 from app.api import chat, documents, knowledge, system
 from app.api.access import get_conversation, own_conversations, own_documents
 from app.api.auth import FAILURE_WINDOW, user_out
+from app.api.my_whatsapp import agent_status
 from app.api.whatsapp import CHANNEL, _summary
+from app.config import settings
+from app.services import whatsapp as wa
 from app.db import get_db
-from app.models import AuthSession, Conversation, Document, KnowledgeBase, LoginFailure, Message, User
+from app.models import AuthSession, Conversation, Document, KnowledgeBase, LoginFailure, Message, User, WhatsAppAgent
 from app.schemas import ChunkOut, ConversationDetail, ConversationOut, DocumentOut, KnowledgeBaseOut, WaConversationDetail, WaConversationOut
 
 router = APIRouter(prefix="/admin/users", tags=["admin"])
@@ -33,14 +36,28 @@ def _profile(user: User) -> dict:
     return {**user_out(user), "created_at": user.created_at, "last_login_at": user.last_login_at}
 
 
+def _whatsapp(db: Session, user: User, agents: dict) -> dict:
+    """Connection status as the owner sees it: never the key, not even its last characters."""
+    if user.is_owner:  # the owner's agent is the server's WHATSAPP_AGENT_API_KEY
+        if not settings.whatsapp_agent_api_key:
+            return {"status": "disconnected", "error": None, "connected_at": None, "last_poll_at": None}
+        last = wa.get_state(db, "agent_last_poll") or {}
+        ok = last.get("ok", True)
+        return {"status": "connected" if ok else "error", "error": None if ok else last.get("error"),
+                "connected_at": None, "last_poll_at": last.get("at")}
+    return {k: v for k, v in agent_status(agents.get(user.id)).items() if k != "key_hint"}
+
+
 @router.get("")
 def list_users(db: Session = Depends(get_db)):
     chats = dict(
         db.query(Conversation.user_id, func.count()).filter(Conversation.user_id.isnot(None)).group_by(Conversation.user_id).all()
     )
     doc_counts = dict(db.query(KnowledgeBase.user_id, func.count(Document.id)).join(Document).group_by(KnowledgeBase.user_id).all())
+    agents = {a.user_id: a for a in db.query(WhatsAppAgent).all()}
     return [
-        {**_profile(u), "documents": doc_counts.get(u.id, 0), "conversations": chats.get(u.id, 0)}
+        {**_profile(u), "documents": doc_counts.get(u.id, 0), "conversations": chats.get(u.id, 0),
+         "whatsapp": _whatsapp(db, u, agents)}
         for u in db.query(User).order_by(User.created_at).all()
     ]
 
@@ -51,8 +68,10 @@ def read_user(user_id: str, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     msgs = own_conversations(db, user).join(Message)
     answers = msgs.filter(Message.role == "assistant", Message.response_ms.isnot(None))
+    agents = {a.user_id: a for a in db.query(WhatsAppAgent).filter_by(user_id=user.id)}
     return {
         **_profile(user),
+        "whatsapp": _whatsapp(db, user, agents),
         "stats": system.stats(user=user, db=db),
         "activity": {
             "signed_in_devices": db.query(AuthSession).filter(AuthSession.user_id == user.id, AuthSession.expires_at > now).count(),

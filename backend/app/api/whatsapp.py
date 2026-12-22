@@ -8,8 +8,9 @@ import hmac
 import logging
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
@@ -20,8 +21,9 @@ from app.api.chat import HISTORY_TURNS
 from app.auth import owner_id
 from app.config import settings
 from app.db import SessionLocal, get_db
-from app.models import Conversation, KnowledgeBase, Message, MessageSource, _now
+from app.models import Conversation, KnowledgeBase, Message, MessageSource, WhatsAppAgent, _now
 from app.schemas import WaConversationDetail, WaConversationOut, WaReplyIn, WaStatusIn, WaTestIn, WhatsAppConfigIn
+from app.services import agent_keys
 from app.services import whatsapp as wa
 
 log = logging.getLogger("cortexai.whatsapp")
@@ -31,6 +33,7 @@ router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 CHANNEL = "wa_agent"
 POLL_BUDGET = 25  # seconds a scheduled poll keeps listening; the schedule calls every 30 s
 POLL_GAP = 4  # seconds between poll starts: the Agent Platform allows 15 polls a minute
+MAX_PARALLEL = 16  # agents polled side by side in one scheduled run
 RANK = {"sent": 1, "delivered": 2, "read": 3}  # receipts can arrive out of order; never step back
 
 
@@ -54,6 +57,76 @@ def _text_of(message: dict) -> Optional[str]:
     return None
 
 
+def chats_of(db: Session, user_id: Optional[str]):
+    """One account's WhatsApp chats. Every lookup goes through this, so agents never see each other's chats."""
+    q = db.query(Conversation).filter(Conversation.channel == CHANNEL)
+    return q.filter(Conversation.user_id == user_id) if user_id else q.filter(Conversation.user_id.is_(None))
+
+
+def user_config(db: Session, user_id: str) -> wa.WhatsAppConfig:
+    """A user's private assistant: every one of their knowledge bases, and no handover (they are the only person in the chat)."""
+    kb_ids = [kb_id for (kb_id,) in db.query(KnowledgeBase.id).filter(KnowledgeBase.user_id == user_id)]
+    return wa.WhatsAppConfig(
+        enabled=True,
+        welcome_message="Hi! 👋 I'm your {name}. Ask me anything about your documents and I'll answer with sources.",
+        knowledge_base_ids=kb_ids,
+        handover_keywords="",
+        handover_on_not_found=False,
+    )
+
+
+@dataclasses.dataclass
+class Slot:
+    """One agent to poll: the owner's (server key and settings) or a user's (their saved key)."""
+
+    user_id: Optional[str]
+    key: str
+    agent_id: Optional[str] = None  # the user's WhatsAppAgent row; None for the owner's server agent
+
+    def config(self, db: Session) -> wa.WhatsAppConfig:
+        return _agent_scope(db, wa.get_config(db)) if self.agent_id is None else user_config(db, self.user_id)
+
+    def position(self, db: Session) -> Tuple[int, int]:
+        """(offset, since): where reading continues, and the time before which messages aren't answered."""
+        if self.agent_id is None:
+            offset, since = wa.get_state(db, "agent_offset"), wa.get_state(db, "agent_since")
+            if since is None:  # first run: read from the start, but answer only what arrives from now on
+                since = int(time.time())
+                wa.set_state(db, "agent_since", since)
+            return offset or 0, since
+        row = db.get(WhatsAppAgent, self.agent_id)
+        return (row.poll_offset or 0, row.since) if row else (0, 2**31)
+
+    def save_offset(self, db: Session, offset: int) -> None:
+        if self.agent_id is None:
+            wa.set_state(db, "agent_offset", offset)
+        elif row := db.get(WhatsAppAgent, self.agent_id):
+            row.poll_offset = offset
+            db.commit()
+
+    def finish(self, db: Session, result: dict) -> None:
+        if self.agent_id is None:
+            wa.set_state(db, "agent_last_poll", result)
+        elif row := db.get(WhatsAppAgent, self.agent_id):  # gone if the user disconnected meanwhile
+            row.status, row.last_error, row.last_poll_at = ("connected" if result["ok"] else "error"), result["error"], _now()
+            db.commit()
+
+
+def owner_slot(db: Session) -> Optional[Slot]:
+    return Slot(owner_id(db), settings.whatsapp_agent_api_key) if settings.whatsapp_agent_api_key else None
+
+
+def user_slots(db: Session) -> List[Slot]:
+    slots = []
+    for row in db.query(WhatsAppAgent).all():
+        try:
+            slots.append(Slot(row.user_id, agent_keys.decrypt(row.key_encrypted), row.id))
+        except agent_keys.KeysUnavailable as exc:
+            row.status, row.last_error = "error", str(exc)
+    db.commit()
+    return slots
+
+
 def _agent_scope(db: Session, cfg: wa.WhatsAppConfig) -> wa.WhatsAppConfig:
     """The agent is the owner's: it may only search the owner's knowledge bases (or ones made before accounts)."""
     allowed = {
@@ -66,17 +139,17 @@ def _agent_scope(db: Session, cfg: wa.WhatsAppConfig) -> wa.WhatsAppConfig:
     return dataclasses.replace(cfg, knowledge_base_ids=[k for k in cfg.knowledge_base_ids if k in allowed])
 
 
-def handle_message(db: Session, cfg: wa.WhatsAppConfig, message: dict, name: Optional[str], agent) -> None:
-    """Stores an inbound message and answers it through `agent` (the Agent Platform client)."""
+def handle_message(db: Session, slot: Slot, cfg: wa.WhatsAppConfig, message: dict, name: Optional[str], agent) -> None:
+    """Stores an inbound message in `slot`'s account and answers it through `agent` (that slot's client)."""
     started = time.monotonic()
     wa_id, message_id = message.get("from"), message.get("id")
     if not wa_id or not message_id:
         return
     # shortcut: two first messages arriving at the same instant can open two chats; add a unique index if seen.
-    conv = db.query(Conversation).filter_by(channel=CHANNEL, wa_id=wa_id).first()
+    conv = chats_of(db, slot.user_id).filter(Conversation.wa_id == wa_id).first()
     first_contact = conv is None
     if first_contact:
-        conv = Conversation(user_id=owner_id(db), title=name or "WhatsApp", channel=CHANNEL, wa_id=wa_id, knowledge_base_ids=[])
+        conv = Conversation(user_id=slot.user_id, title=name or "WhatsApp", channel=CHANNEL, wa_id=wa_id, knowledge_base_ids=[])
         db.add(conv)
     if name:
         conv.contact_name = name
@@ -102,7 +175,7 @@ def handle_message(db: Session, cfg: wa.WhatsAppConfig, message: dict, name: Opt
         earlier = [m for m in conv.messages if m.wa_message_id != message_id]
         history = [{"role": m.role, "content": m.content} for m in earlier[-HISTORY_TURNS:]]
         last_kind = next((m.kind for m in reversed(earlier) if m.role == "assistant"), None)
-        reply = wa.compose_reply(db, _agent_scope(db, cfg), text, history, last_kind)
+        reply = wa.compose_reply(db, cfg, text, history, last_kind)
     if first_contact and reply.kind != "welcome":
         _send(db, agent, conv, wa.Reply("welcome", wa.welcome(cfg)), None)
     _send(db, agent, conv, reply, int((time.monotonic() - started) * 1000))
@@ -129,9 +202,14 @@ def _send(db: Session, agent, conv: Conversation, reply: wa.Reply, response_ms: 
     db.commit()
 
 
-def apply_receipt(db: Session, receipt: dict) -> None:
-    """A delivered/read receipt from WhatsApp for a message the agent sent."""
-    msg = db.query(Message).filter_by(wa_message_id=receipt["id"]).first() if receipt.get("id") else None
+def apply_receipt(db: Session, user_id: Optional[str], receipt: dict) -> None:
+    """A delivered/read receipt from WhatsApp for a message this account's agent sent."""
+    chat_ids = chats_of(db, user_id).with_entities(Conversation.id)
+    msg = (
+        db.query(Message).filter(Message.wa_message_id == receipt["id"], Message.conversation_id.in_(chat_ids)).first()
+        if receipt.get("id")
+        else None
+    )
     new = receipt.get("status")
     if msg is not None and new in RANK and RANK[new] > RANK.get(msg.status or "", 0):
         msg.status = new
@@ -141,12 +219,12 @@ def apply_receipt(db: Session, receipt: dict) -> None:
 # --- Polling ----------------------------------------------------------------------------------------------
 
 
-def poll_agent(budget: float, wait: int = 20) -> dict:
-    """Long-polls the Agent Platform for up to `budget` seconds, answering what arrives.
+def poll_agent(slot: Slot, budget: float, wait: int = 20) -> dict:
+    """Long-polls one agent for up to `budget` seconds, answering what arrives.
 
     The offset is saved after each batch, so a run that stops early loses nothing; a message read twice
     is skipped by its unique WhatsApp id."""
-    agent = _agent()
+    agent = wa.AgentTransport(slot.key)
     started, received, error = time.monotonic(), 0, None
     try:
         while True:
@@ -154,12 +232,8 @@ def poll_agent(budget: float, wait: int = 20) -> dict:
             if left < 1:
                 break
             with SessionLocal() as db:
-                cfg, offset = wa.get_config(db), wa.get_state(db, "agent_offset")
-                since = wa.get_state(db, "agent_since")
-                if since is None:  # first run: read from the start, but answer only what arrives from now on
-                    since = int(time.time())
-                    wa.set_state(db, "agent_since", since)
-            offset = 0 if offset is None else offset
+                cfg = slot.config(db)
+                offset, since = slot.position(db)
             poll_started = time.monotonic()
             data = agent.updates(offset, min(wait, int(left)))
             if data is not None:
@@ -169,7 +243,7 @@ def poll_agent(budget: float, wait: int = 20) -> dict:
                         names = {c.get("wa_id"): (c.get("profile") or {}).get("name") for c in value.get("contacts") or []}
                         with SessionLocal() as db:
                             for receipt in value.get("statuses") or []:
-                                apply_receipt(db, receipt)
+                                apply_receipt(db, slot.user_id, receipt)
                         for message in value.get("messages") or []:
                             if int(message.get("timestamp") or 0) < since:
                                 continue  # sent before the agent was connected here
@@ -178,12 +252,12 @@ def poll_agent(budget: float, wait: int = 20) -> dict:
                                 continue
                             try:
                                 with SessionLocal() as db:
-                                    handle_message(db, cfg, message, names.get(message.get("from")), agent)
+                                    handle_message(db, slot, cfg, message, names.get(message.get("from")), agent)
                             except Exception:  # noqa: BLE001 - one bad message must not stop the others
                                 log.exception("agent message failed")
                 if data.get("next_offset") is not None:
                     with SessionLocal() as db:
-                        wa.set_state(db, "agent_offset", data["next_offset"])
+                        slot.save_offset(db, data["next_offset"])
             time.sleep(max(0.0, min(POLL_GAP - (time.monotonic() - poll_started), budget - (time.monotonic() - started))))
     except wa.AgentBusy as exc:
         error = None if "Another poll" in str(exc) else str(exc)  # a newer run took over: normal
@@ -192,18 +266,36 @@ def poll_agent(budget: float, wait: int = 20) -> dict:
         log.warning("agent poll failed: %s", exc)
     result = {"at": datetime.now(timezone.utc).isoformat(), "ok": error is None, "error": error, "received": received}
     with SessionLocal() as db:
-        wa.set_state(db, "agent_last_poll", result)
+        slot.finish(db, result)
     return result
+
+
+def poll_all(budget: float) -> dict:
+    """The owner's agent and every user's agent, side by side; each reads only its own messages."""
+    with SessionLocal() as db:
+        slots = [s for s in [owner_slot(db), *user_slots(db)] if s is not None]
+    if not slots:
+        return {"ok": True, "agents": 0, "received": 0, "errors": 0}
+    # shortcut: one run polls up to MAX_PARALLEL agents at once; past that, later agents wait for a free worker
+    # and get less of the budget. Split agents across several scheduled calls if that ever happens.
+    with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(slots))) as pool:
+        results = list(pool.map(lambda s: poll_agent(s, budget), slots))
+    return {
+        "ok": all(r["ok"] for r in results),
+        "agents": len(slots),
+        "received": sum(r["received"] for r in results),
+        "errors": sum(1 for r in results if not r["ok"]),
+    }
 
 
 @public.post("/whatsapp/agent/poll")
 async def scheduled_poll(x_poll_secret: str = Header(default="")):
-    """Called by the Supabase schedule every 30 s. Authenticated by WHATSAPP_POLL_SECRET, not the app password."""
-    if not (settings.whatsapp_agent_api_key and settings.whatsapp_poll_secret):
-        raise HTTPException(503, "The WhatsApp agent is not configured on this server.")
+    """Called by the Supabase schedule every 30 s. Authenticated by WHATSAPP_POLL_SECRET, not a session."""
+    if not settings.whatsapp_poll_secret:
+        raise HTTPException(503, "WhatsApp polling is not configured on this server.")
     if not hmac.compare_digest(x_poll_secret.encode(), settings.whatsapp_poll_secret.encode()):
         raise HTTPException(401, "Wrong poll secret.")
-    return await run_in_threadpool(poll_agent, POLL_BUDGET)
+    return await run_in_threadpool(poll_all, POLL_BUDGET)
 
 
 # --- Dashboard --------------------------------------------------------------------------------------------
@@ -237,7 +329,9 @@ def check_agent():
     """One quick poll with the server's agent key: answers anything waiting and reports whether the key works."""
     if not settings.whatsapp_agent_api_key:
         return {"ok": False, "error": "WHATSAPP_AGENT_API_KEY is not set on the server.", "received": 0}
-    return poll_agent(budget=3, wait=0)
+    with SessionLocal() as db:
+        slot = owner_slot(db)
+    return poll_agent(slot, budget=3, wait=0)
 
 
 def _summary(conv: Conversation) -> dict:
@@ -250,13 +344,13 @@ def _summary(conv: Conversation) -> dict:
 
 @router.get("/conversations", response_model=List[WaConversationOut])
 def list_conversations(db: Session = Depends(get_db)):
-    convs = db.query(Conversation).filter_by(channel=CHANNEL).order_by(Conversation.updated_at.desc()).all()
+    convs = chats_of(db, owner_id(db)).order_by(Conversation.updated_at.desc()).all()
     return [_summary(c) for c in convs]
 
 
 def _wa_conversation(db: Session, conversation_id: str) -> Conversation:
-    conv = db.get(Conversation, conversation_id)
-    if conv is None or conv.channel != CHANNEL:
+    conv = chats_of(db, owner_id(db)).filter(Conversation.id == conversation_id).one_or_none()
+    if conv is None:  # missing, not WhatsApp, or a user's private assistant chat
         raise HTTPException(404, "Conversation not found")
     return conv
 
@@ -315,7 +409,7 @@ def analytics(days: int = Query(14, ge=1, le=90), db: Session = Depends(get_db))
     rows = (
         db.query(Message.role, Message.kind, Message.response_ms, Message.created_at, Conversation.wa_id)
         .join(Conversation)
-        .filter(Conversation.channel == CHANNEL)
+        .filter(Conversation.id.in_(chats_of(db, owner_id(db)).with_entities(Conversation.id)))
         .all()
     )
     rows = [r for r in rows if _utc(r.created_at).date() >= since]
@@ -333,8 +427,8 @@ def analytics(days: int = Query(14, ge=1, le=90), db: Session = Depends(get_db))
         "per_day": [{"date": d, **v} for d, v in per_day.items()],
         "inbound": sum(1 for r in rows if r.role == "user"),
         "contacts": len({r.wa_id for r in rows if r.role == "user"}),
-        "all_contacts": db.query(Conversation).filter_by(channel=CHANNEL).count(),
-        "needs_human": db.query(Conversation).filter_by(channel=CHANNEL, status="needs_human").count(),
+        "all_contacts": chats_of(db, owner_id(db)).count(),
+        "needs_human": chats_of(db, owner_id(db)).filter(Conversation.status == "needs_human").count(),
         "kinds": dict(kinds),
         "avg_response_ms": round(sum(timed) / len(timed)) if timed else None,
     }
