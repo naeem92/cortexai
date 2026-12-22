@@ -1,10 +1,24 @@
 "use client";
 
-import { BrainCircuit, Database, LayoutDashboard, Library, LogOut, Menu, MessageCircle, MessagesSquare, Settings, X } from "lucide-react";
+import {
+  BrainCircuit,
+  Database,
+  LayoutDashboard,
+  Library,
+  LogOut,
+  Menu,
+  MessageCircle,
+  MessagesSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, auth, type Health } from "@/lib/api";
+import { SIDEBAR_COOKIE, shortModelName } from "@/lib/sidebar";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -15,13 +29,29 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export function Sidebar() {
+// Desktop collapse choice, kept in a cookie so the server renders the saved state on the first paint (no flicker).
+const collapseListeners = new Set<() => void>();
+const collapsedStore = {
+  subscribe(fn: () => void) {
+    collapseListeners.add(fn);
+    return () => collapseListeners.delete(fn);
+  },
+  get: () => document.cookie.split("; ").includes(`${SIDEBAR_COOKIE}=collapsed`),
+  set(value: boolean) {
+    document.cookie = `${SIDEBAR_COOKIE}=${value ? "collapsed" : "expanded"}; path=/; max-age=31536000; samesite=lax`;
+    collapseListeners.forEach((fn) => fn());
+  },
+};
+
+export function Sidebar({ initialCollapsed }: { initialCollapsed: boolean }) {
   const pathname = usePathname();
   // Login and the full-screen document viewer have no sidebar.
-  return pathname === "/login" || pathname === "/viewer" ? null : <Navigation pathname={pathname} />;
+  return pathname === "/login" || pathname === "/viewer" ? null : (
+    <Navigation pathname={pathname} initialCollapsed={initialCollapsed} />
+  );
 }
 
-function Navigation({ pathname }: { pathname: string }) {
+function Navigation({ pathname, initialCollapsed }: { pathname: string; initialCollapsed: boolean }) {
   const router = useRouter();
   const signedIn = useSyncExternalStore(
     () => () => {},
@@ -30,9 +60,40 @@ function Navigation({ pathname }: { pathname: string }) {
   );
   const [health, setHealth] = useState<Health | null | "offline">(null);
   const [open, setOpen] = useState(false); // navigation drawer on small screens
+  // The server snapshot is the cookie the layout read, so hydration matches the server HTML.
+  const collapsed = useSyncExternalStore(collapsedStore.subscribe, collapsedStore.get, () => initialCollapsed);
+  // Animate the width only after a click, so a reload with the sidebar collapsed doesn't visibly shrink it.
+  const [animate, setAnimate] = useState(false);
+  // Name tooltip for icons while collapsed (desktop only; on touch screens a tap navigates).
+  // Rendered outside the sidebar, which clips its overflow.
+  const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
+  const showTip = (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>, label: string) => {
+    if (!collapsed || !window.matchMedia("(min-width: 1024px)").matches) return;
+    const item = e.currentTarget.getBoundingClientRect();
+    const side = e.currentTarget.closest("aside")!.getBoundingClientRect();
+    setTip({ label, top: item.top + item.height / 2, left: side.right + 8 });
+  };
+  const hideTip = () => setTip(null);
+  const tipFor = (label: string) => ({
+    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => showTip(e, label),
+    onMouseLeave: hideTip,
+    onFocus: (e: React.FocusEvent<HTMLElement>) => showTip(e, label),
+    onBlur: hideTip,
+  });
+  const toggleCollapsed = () => {
+    setTip(null);
+    setAnimate(true);
+    collapsedStore.set(!collapsed);
+  };
+  // Collapsed applies from the lg breakpoint up; the phone and tablet drawer always shows labels.
+  const fade = `whitespace-nowrap transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
 
   useEffect(() => {
-    const load = () => api.health().then(setHealth).catch(() => setHealth("offline"));
+    const load = () =>
+      api
+        .health()
+        .then(setHealth)
+        .catch(() => setHealth("offline"));
     load();
     const t = setInterval(load, 15000);
     return () => clearInterval(t);
@@ -54,12 +115,12 @@ function Navigation({ pathname }: { pathname: string }) {
               : "Local models ready"
             : "Models missing";
 
-  const brand = (
+  const brand = (textClass = "") => (
     <div className="flex items-center gap-2.5">
-      <div className="rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 p-1.5 text-white shadow-lg shadow-brand-500/20">
+      <div className="shrink-0 rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 p-1.5 text-white shadow-lg shadow-brand-500/20">
         <BrainCircuit className="size-5" />
       </div>
-      <div>
+      <div className={textClass}>
         <div className="text-sm font-semibold tracking-tight text-white">CortexAI</div>
         <div className="text-[11px] text-slate-500">Private knowledge assistant</div>
       </div>
@@ -79,22 +140,42 @@ function Navigation({ pathname }: { pathname: string }) {
         >
           <Menu className="size-5" />
         </button>
-        {brand}
+        {brand()}
         <span
           className={`ml-auto size-2 rounded-full ${ready ? "bg-emerald-400" : health === null ? "animate-pulse bg-slate-500" : "bg-amber-400"}`}
           title={statusText}
         />
       </div>
-      {open && <div className="fixed inset-0 z-40 animate-fade-in bg-slate-950/50 lg:hidden" onClick={close} />}
+      <div
+        className={`fixed inset-0 z-40 bg-slate-950/50 transition-opacity duration-300 lg:hidden ${
+          open ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        onClick={close}
+        aria-hidden="true"
+      />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-300 lg:static lg:z-auto lg:w-60 ${
-          open ? "flex animate-slide-in-left" : "hidden lg:flex"
-        }`}
-        onKeyDown={(e) => e.key === "Escape" && close()}
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-x-hidden border-r border-slate-800 bg-slate-950 text-slate-300 transition-[translate,visibility] duration-300 ease-out lg:visible lg:static lg:z-auto lg:translate-x-0 ${
+          open ? "visible translate-x-0" : "invisible -translate-x-full"
+        } ${collapsed ? "lg:w-16" : "lg:w-64"} ${animate ? "lg:transition-[width] lg:duration-200" : "lg:transition-none"}`}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          hideTip();
+          close();
+        }}
       >
-        <div className="flex items-center justify-between px-5 py-5">
-          {brand}
+        <div className={`flex items-center justify-between gap-2 px-4 py-5 ${collapsed ? "lg:flex-col lg:gap-3" : ""}`}>
+          {brand(`whitespace-nowrap ${collapsed ? "lg:hidden" : ""}`)}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            {...tipFor("Expand sidebar")}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            className="hidden shrink-0 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none lg:flex"
+          >
+            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          </button>
           <button
             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white lg:hidden"
             onClick={close}
@@ -110,23 +191,48 @@ function Navigation({ pathname }: { pathname: string }) {
               <Link
                 key={href}
                 href={href}
-                onClick={close}
+                onClick={() => {
+                  hideTip();
+                  close();
+                }}
+                {...tipFor(label)}
                 aria-current={active ? "page" : undefined}
                 className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
                   active ? "bg-slate-800/80 text-white" : "hover:bg-slate-900 hover:text-white"
                 }`}
               >
                 {active && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-brand-500" />}
-                <Icon className={`size-4 transition-colors ${active ? "text-brand-400" : "text-slate-500 group-hover:text-slate-300"}`} />
-                {label}
+                <Icon
+                  className={`size-4 shrink-0 transition-colors ${active ? "text-brand-400" : "text-slate-500 group-hover:text-slate-300"}`}
+                />
+                <span className={fade}>{label}</span>
               </Link>
             );
           })}
         </nav>
+        {/* Collapsed desktop: the model status shrinks to its dot and a short model name */}
+        <Link
+          href="/settings"
+          onClick={hideTip}
+          {...tipFor(health && health !== "offline" ? `${statusText} · ${health.chat_model}` : statusText)}
+          className={`mx-3 mb-1 hidden flex-col items-center gap-1.5 rounded-lg py-2.5 transition-colors hover:bg-slate-900 ${collapsed ? "lg:flex" : ""}`}
+        >
+          <span
+            className={`size-2 rounded-full ${ready ? "bg-emerald-400" : health === null ? "animate-pulse bg-slate-500" : "bg-amber-400"}`}
+          />
+          {health && health !== "offline" && (
+            <span className="line-clamp-2 w-full px-0.5 text-center text-[10px] leading-tight break-words text-slate-500">
+              {shortModelName(health.chat_model)}
+            </span>
+          )}
+          <span className="sr-only">{statusText}</span>
+        </Link>
         <Link
           href="/settings"
           onClick={close}
-          className="m-3 rounded-lg border border-slate-800 px-3 py-2.5 text-xs transition-colors hover:border-slate-700 hover:bg-slate-900"
+          className={`m-3 rounded-lg border border-slate-800 px-3 py-2.5 text-xs whitespace-nowrap transition-colors hover:border-slate-700 hover:bg-slate-900 ${
+            collapsed ? "lg:hidden" : ""
+          }`}
         >
           <div className="flex items-center gap-2">
             <span
@@ -147,13 +253,23 @@ function Navigation({ pathname }: { pathname: string }) {
               auth.clear();
               router.push("/login");
             }}
-            className="mx-3 mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-slate-900 hover:text-white"
+            {...tipFor("Sign out")}
+            className="mx-3 mb-3 flex items-center gap-3 rounded-lg px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-slate-900 hover:text-white"
           >
-            <LogOut className="size-3.5" />
-            Sign out
+            <LogOut className="size-4 shrink-0" />
+            <span className={fade}>Sign out</span>
           </button>
         )}
-    </aside>
+      </aside>
+      {tip && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-50 -translate-y-1/2 animate-fade-in rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white shadow-xl shadow-slate-950/40"
+          style={{ top: tip.top, left: tip.left }}
+        >
+          {tip.label}
+        </div>
+      )}
     </>
   );
 }
