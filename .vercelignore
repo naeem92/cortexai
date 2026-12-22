@@ -1,0 +1,16 @@
+# Deploys upload from the repo root (projects build from backend/ or frontend/).
+# Upload only source code: never secrets, local data, virtualenvs or build output.
+.env*
+**/.env*
+!**/.env.example
+**/.app-password
+**/.db-password.tmp
+backend/data
+backend/.venv
+backend/tests
+backend/.pytest_cache
+frontend/node_modules
+frontend/.next
+**/__pycache__
+**/.vercel
+docs
