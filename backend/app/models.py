@@ -33,6 +33,7 @@ class User(Base):
     # The workspace owner (admin). Set only by `python -m app.make_owner`, which needs database access, so nobody
     # can claim it by signing up (emails aren't verified).
     is_owner: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

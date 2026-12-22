@@ -213,6 +213,32 @@ export interface WaConversationDetail extends WaConversation {
   messages: Message[];
 }
 
+/** An account as the owner sees it on the Users pages (never the password). */
+export interface Account extends SessionUser {
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AccountRow extends Account {
+  documents: number;
+  conversations: number;
+}
+
+export interface AccountDetail extends Account {
+  stats: Stats;
+  activity: {
+    signed_in_devices: number;
+    recent_failed_sign_ins: number;
+    web_chats: number;
+    whatsapp_chats: number;
+    messages: number;
+    last_message_at: string | null;
+    last_upload_at: string | null;
+    avg_response_ms: number | null;
+    failed_documents: number;
+  };
+}
+
 export interface WaTestReply {
   kind: string;
   text: string;
@@ -283,11 +309,12 @@ export const api = {
   deleteKnowledgeBase: (id: string) => request<void>(`/knowledge-bases/${id}`, { method: "DELETE" }),
 
   documents: (kbId?: string) => request<Doc[]>(`/documents${kbId ? `?knowledge_base_id=${kbId}` : ""}`),
-  document: (id: string) => request<Doc>(`/documents/${id}`),
-  chunks: (id: string) => request<Chunk[]>(`/documents/${id}/chunks`),
+  // `asUser`: the owner reading another account's document, through the owner-only routes
+  document: (id: string, asUser?: string | null) => request<Doc>(docPath(id, asUser)),
+  chunks: (id: string, asUser?: string | null) => request<Chunk[]>(`${docPath(id, asUser)}/chunks`),
   /** The original uploaded file, fetched with the session token. */
-  fileBytes: async (id: string) => {
-    const res = await fetch(`${API_URL}/documents/${id}/file`, withAuth()).catch(() => {
+  fileBytes: async (id: string, asUser?: string | null) => {
+    const res = await fetch(`${API_URL}${docPath(id, asUser)}/file`, withAuth()).catch(() => {
       throw new Error(OFFLINE);
     });
     handleUnauthorized(res);
@@ -302,7 +329,8 @@ export const api = {
   },
   reindex: (id: string) => request<Doc>(`/documents/${id}/reindex`, { method: "POST" }),
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),
-  fileUrl: (id: string, page?: number | null) => `${API_URL}/documents/${id}/file${page ? `#page=${page}` : ""}`,
+  fileUrl: (id: string, page?: number | null, asUser?: string | null) =>
+    `${API_URL}${docPath(id, asUser)}/file${page ? `#page=${page}` : ""}`,
 
   dbTables: () => request<DbTable[]>("/database/tables"),
   dbRows: (name: string, limit: number, offset: number) =>
@@ -326,7 +354,22 @@ export const api = {
   conversations: () => request<Conversation[]>("/conversations"),
   conversation: (id: string) => request<Conversation & { messages: Message[] }>(`/conversations/${id}`),
   deleteConversation: (id: string) => request<void>(`/conversations/${id}`, { method: "DELETE" }),
+
+  /** The owner's read-only view of any account. */
+  accounts: {
+    list: () => request<AccountRow[]>("/admin/users"),
+    get: (id: string) => request<AccountDetail>(`/admin/users/${id}`),
+    knowledgeBases: (id: string) => request<KnowledgeBase[]>(`/admin/users/${id}/knowledge-bases`),
+    documents: (id: string) => request<Doc[]>(`/admin/users/${id}/documents`),
+    conversations: (id: string) => request<Conversation[]>(`/admin/users/${id}/conversations`),
+    conversation: (id: string, convId: string) =>
+      request<Conversation & { messages: Message[] }>(`/admin/users/${id}/conversations/${convId}`),
+    whatsapp: (id: string) => request<WaConversation[]>(`/admin/users/${id}/whatsapp`),
+    whatsappChat: (id: string, convId: string) => request<WaConversationDetail>(`/admin/users/${id}/whatsapp/${convId}`),
+  },
 };
+
+const docPath = (id: string, asUser?: string | null) => `${asUser ? `/admin/users/${asUser}` : ""}/documents/${id}`;
 
 export type ChatEvent =
   | { type: "conversation"; conversation_id: string }
@@ -391,9 +434,17 @@ export function timeAgo(iso: string): string {
  * Props for a link to a document. PDFs open in the in-app viewer (new tab) at `page`, with the
  * passage `chunkId` highlighted; other files open as they are.
  */
-export function documentLink(id: string, filename: string, page?: number | null, chunkId?: string | null, text?: string) {
-  if (!/\.pdf$/i.test(filename)) return fileLink(id, page);
+export function documentLink(
+  id: string,
+  filename: string,
+  page?: number | null,
+  chunkId?: string | null,
+  text?: string,
+  asUser?: string | null,
+) {
+  if (!/\.pdf$/i.test(filename)) return fileLink(id, page, asUser);
   const query = new URLSearchParams({ doc: id });
+  if (asUser) query.set("user", asUser);
   if (page) query.set("page", String(page));
   if (chunkId) query.set("chunk", chunkId);
   // The cited text, for when re-indexing has replaced the chunk: too long for the URL, so it goes via storage.
@@ -419,14 +470,14 @@ export function rememberedPassage(chunkId: string): string | null {
  * Props for a link that opens an uploaded file in a new tab. A plain link can't send the session token,
  * so the file is fetched with it and shown from memory.
  */
-export function fileLink(id: string, page?: number | null) {
+export function fileLink(id: string, page?: number | null, asUser?: string | null) {
   return {
-    href: api.fileUrl(id, page),
+    href: api.fileUrl(id, page, asUser),
     onClick: async (e: { preventDefault: () => void }) => {
       e.preventDefault();
       const tab = window.open("", "_blank"); // open now, while the click still counts, or popups are blocked
       try {
-        const res = await fetch(`${API_URL}/documents/${id}/file`, withAuth());
+        const res = await fetch(`${API_URL}${docPath(id, asUser)}/file`, withAuth());
         if (!res.ok) throw new Error(`Could not open the file (${res.status})`);
         const url = URL.createObjectURL(await res.blob());
         if (tab) tab.location.href = url + (page ? `#page=${page}` : "");

@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -25,6 +26,7 @@ const NAV = [
   { href: "/knowledge", label: "Knowledge", icon: Library },
   { href: "/chat", label: "Chat", icon: MessagesSquare },
   // App-wide pages: only the workspace owner sees them (the backend refuses everyone else too).
+  { href: "/users", label: "Users", icon: Users, admin: true },
   { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle, admin: true },
   { href: "/database", label: "Database", icon: Database, admin: true },
   { href: "/settings", label: "Settings", icon: Settings, admin: true },

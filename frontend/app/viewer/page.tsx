@@ -32,6 +32,7 @@ function Viewer() {
   const docId = params.get("doc") ?? "";
   const target = Math.max(1, Number(params.get("page")) || 1);
   const chunkId = params.get("chunk");
+  const asUser = params.get("user"); // the owner reading another account's document
 
   const [doc, setDoc] = useState<Doc | null>(null);
   const [pdf, setPdf] = useState<{ pdfjs: Pdfjs; file: PDFDocumentProxy; sizes: Size[] } | null>(null);
@@ -50,13 +51,13 @@ function Viewer() {
     let loading: { destroy: () => Promise<void> } | null = null;
     (async () => {
       try {
-        const d = await api.document(docId);
+        const d = await api.document(docId, asUser);
         if (cancelled) return;
         setDoc(d);
         if (d.file_type !== "pdf") return; // shown as "open the file" below
         const [bytes, chunks, pdfjs] = await Promise.all([
-          api.fileBytes(docId),
-          chunkId ? api.chunks(docId) : Promise.resolve(null),
+          api.fileBytes(docId, asUser),
+          chunkId ? api.chunks(docId, asUser) : Promise.resolve(null),
           loadPdfjs(),
         ]);
         if (cancelled) return;
@@ -83,7 +84,7 @@ function Viewer() {
       cancelled = true;
       loading?.destroy();
     };
-  }, [docId, chunkId]);
+  }, [docId, chunkId, asUser]);
 
   // Pages fill the available width, up to a comfortable reading size.
   useEffect(() => {
@@ -129,9 +130,7 @@ function Viewer() {
             <p className="text-xs text-slate-500">{pages ? `Page ${current} of ${pages}` : "Opening document…"}</p>
           </div>
         </div>
-        {chunkId && pdf && (
-          <PassageStatus found={found} passageKnown={passage !== null} page={citedPage} />
-        )}
+        {chunkId && pdf && <PassageStatus found={found} passageKnown={passage !== null} page={citedPage} />}
         <div className="flex items-center gap-2">
           {found && (
             <button
@@ -143,7 +142,11 @@ function Viewer() {
             </button>
           )}
           {doc && (
-            <a {...fileLink(doc.id, citedPage)} className="btn btn-ghost px-3 py-1.5 text-xs" title="Open the file in a new tab">
+            <a
+              {...fileLink(doc.id, citedPage, asUser)}
+              className="btn btn-ghost px-3 py-1.5 text-xs"
+              title="Open the file in a new tab"
+            >
               <ExternalLink className="size-3.5" /> Open file
             </a>
           )}
@@ -158,7 +161,11 @@ function Viewer() {
         )}
         {doc && doc.file_type !== "pdf" && (
           <div className="mx-auto max-w-md rounded-xl bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
-            This viewer shows PDFs. <a {...fileLink(doc.id)} className="font-medium text-brand-600 hover:underline">Open {doc.filename}</a> instead.
+            This viewer shows PDFs.{" "}
+            <a {...fileLink(doc.id, null, asUser)} className="font-medium text-brand-600 hover:underline">
+              Open {doc.filename}
+            </a>{" "}
+            instead.
           </div>
         )}
         {!pdf && !error && (!doc || doc.file_type === "pdf") && (
@@ -286,7 +293,10 @@ function PdfPage({
         const hits = passage ? findPassage(text.textContentItemsStr, passage) : [];
         hits.forEach((i) => text!.textDivs[i]?.classList.add("passage-highlight"));
         // Scroll to the highest span, not the first in text order: page footers often come first.
-        const top = hits.map((i) => text!.textDivs[i]).filter(Boolean).sort((a, b) => a.offsetTop - b.offsetTop)[0];
+        const top = hits
+          .map((i) => text!.textDivs[i])
+          .filter(Boolean)
+          .sort((a, b) => a.offsetTop - b.offsetTop)[0];
         onSearched(hits.length > 0, (top as HTMLElement | undefined) ?? null);
       }
     })().catch((e) => {

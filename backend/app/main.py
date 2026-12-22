@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
-from app.api import auth, chat, database, documents, knowledge, system, whatsapp
+from app.api import admin_users, auth, chat, database, documents, knowledge, system, whatsapp
 from app.auth import current_user, require_admin
 from app.config import settings
 from app.db import Base, SessionLocal, engine
@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 # Columns added after the first release: create_all only creates missing tables, not missing columns.
 NEW_COLUMNS = {
-    "users": {"is_owner": "BOOLEAN NOT NULL DEFAULT FALSE"},
+    "users": {"is_owner": "BOOLEAN NOT NULL DEFAULT FALSE", "last_login_at": "TIMESTAMP WITH TIME ZONE"},
     "knowledge_bases": {"user_id": "VARCHAR(32) REFERENCES users(id) ON DELETE CASCADE"},
     "conversations": {
         "user_id": "VARCHAR(32) REFERENCES users(id) ON DELETE CASCADE",
@@ -93,6 +93,6 @@ app.include_router(auth.router, prefix="/api/v1")  # register and login are open
 for module in (system, knowledge, documents, chat):
     app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(current_user)])
 app.include_router(system.admin, prefix="/api/v1", dependencies=[Depends(require_admin)])
-for module in (database, whatsapp):  # the whole database, and the one WhatsApp agent: the owner's
+for module in (database, whatsapp, admin_users):  # the whole database, the one WhatsApp agent, every account: the owner's
     app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(require_admin)])
 app.include_router(whatsapp.public, prefix="/api/v1")  # the scheduled poll: checked by its own secret, not a session

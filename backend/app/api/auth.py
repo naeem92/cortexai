@@ -29,6 +29,7 @@ def user_out(user: User) -> dict:
 
 
 def _signed_in(db: Session, user: User) -> dict:
+    user.last_login_at = datetime.now(timezone.utc)  # start_session commits it
     return {"token": start_session(db, user), "user": user_out(user)}
 
 
