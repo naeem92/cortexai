@@ -26,6 +26,7 @@ NEW_COLUMNS = {
         "contact_name": "VARCHAR(255)",
         "status": "VARCHAR(16) NOT NULL DEFAULT 'ai'",
     },
+    "documents": {"table_count": "INTEGER", "table_rows": "INTEGER"},
     "messages": {"kind": "VARCHAR(20)", "wa_message_id": "VARCHAR(128)", "response_ms": "INTEGER", "status": "VARCHAR(16)"},
 }
 

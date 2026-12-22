@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
 from app.services import llm  # noqa: E402
+from app.services.generation import NOT_FOUND  # noqa: E402
 
 DIM = 128
 
@@ -35,18 +36,46 @@ def fake_embed(text: str):
     return [x / norm for x in v]
 
 
+class LLMCalls(list):
+    """Each item: the messages one answer started with. `script` sets the tool calls the fake model makes
+    next (default: one search with the question); `results` gets every (tool, args, result)."""
+
+    def __init__(self):
+        super().__init__()
+        self.script = None
+        self.results = []
+
+
 @pytest.fixture
 def llm_calls(monkeypatch):
-    calls = []
+    calls = LLMCalls()
 
     def chat_stream(messages, model):
         calls.append(messages)
         yield "The refund window is 30 days "
         yield "[1]."
 
+    def agent_stream(messages, tools, run_tool, model):
+        """Behaves like a model that looks things up, then answers from what it found."""
+        calls.append(messages)
+        script = calls.script if calls.script is not None else [("search_documents", {"query": messages[-1]["content"]})]
+        calls.script = None
+        found = False
+        for name, args in script:
+            result = run_tool(name, args)
+            calls.results.append((name, args, result))
+            found = found or bool(result.get("passages"))
+            yield llm.TOOL_ROUND
+        if found or not script:
+            yield "The refund window is 30 days "
+            yield "[1]."
+        else:
+            yield NOT_FOUND
+
     monkeypatch.setattr(llm, "embed_documents", lambda texts, model: [fake_embed(t) for t in texts])
     monkeypatch.setattr(llm, "embed_query", lambda text, model: fake_embed(text))
     monkeypatch.setattr(llm, "chat_stream", chat_stream)
+    monkeypatch.setattr(llm, "agent_stream", agent_stream)
     monkeypatch.setattr(llm, "list_models", lambda: ["qwen2.5:3b", "nomic-embed-text:latest"])
     return calls
 

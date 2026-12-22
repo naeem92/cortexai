@@ -23,7 +23,7 @@ from app.config import settings
 from app.db import SessionLocal, get_db
 from app.models import Conversation, KnowledgeBase, Message, MessageSource, WhatsAppAgent, _now
 from app.schemas import WaConversationDetail, WaConversationOut, WaReplyIn, WaStatusIn, WaTestIn, WhatsAppConfigIn
-from app.services import agent_keys
+from app.services import agent_keys, assistant
 from app.services import whatsapp as wa
 
 log = logging.getLogger("cortexai.whatsapp")
@@ -173,7 +173,7 @@ def handle_message(db: Session, slot: Slot, cfg: wa.WhatsAppConfig, message: dic
         reply = wa.Reply("unsupported", wa.UNSUPPORTED)
     else:
         earlier = [m for m in conv.messages if m.wa_message_id != message_id]
-        history = [{"role": m.role, "content": m.content} for m in earlier[-HISTORY_TURNS:]]
+        history = assistant.history(earlier, HISTORY_TURNS)
         last_kind = next((m.kind for m in reversed(earlier) if m.role == "assistant"), None)
         reply = wa.compose_reply(db, cfg, text, history, last_kind)
     if first_contact and reply.kind != "welcome":

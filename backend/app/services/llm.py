@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import time
-from typing import Iterator, List, Optional
+from typing import Callable, Iterator, List, Optional, Union
 
 import httpx
 
@@ -34,6 +34,21 @@ def embed_query(text: str, model: str) -> List[float]:
 
 def chat_stream(messages: List[dict], model: str) -> Iterator[str]:
     return _gemini_chat(messages, model) if _gemini() else _ollama_chat(messages, model)
+
+
+TOOL_ROUND = object()  # yielded by agent_stream after each round of tool calls
+MAX_TOOL_ROUNDS = 4  # then the model must answer with what it has
+
+RunTool = Callable[[str, dict], dict]
+
+
+def agent_stream(messages: List[dict], tools: List[dict], run_tool: RunTool, model: str) -> Iterator[Union[str, object]]:
+    """Chat where the model may call `tools` (JSON-schema function specs) before answering.
+
+    run_tool(name, args) returns a JSON-able dict. Yields answer text, and TOOL_ROUND after each round of calls."""
+    if _gemini():
+        return _gemini_agent(messages, tools, run_tool, model)
+    return _ollama_agent(messages, tools, run_tool, model)
 
 
 def list_models() -> List[str]:
@@ -85,6 +100,25 @@ def _ollama_chat(messages: List[dict], model: str) -> Iterator[str]:
     for part in _ollama().chat(model=model, messages=messages, stream=True, options={"temperature": 0.1}):
         if part.message.content:
             yield part.message.content
+
+
+def _ollama_agent(messages: List[dict], tools: List[dict], run_tool: RunTool, model: str) -> Iterator[Union[str, object]]:
+    # shortcut: tool rounds aren't streamed, so the answer arrives in one piece; stream it if Ollama is used in earnest
+    msgs = list(messages)
+    spec = [{"type": "function", "function": t} for t in tools]
+    for round_ in range(MAX_TOOL_ROUNDS + 1):
+        last = round_ == MAX_TOOL_ROUNDS
+        res = _ollama().chat(model=model, messages=msgs, tools=None if last else spec, options={"temperature": 0.1})
+        calls = res.message.tool_calls or []
+        if not calls:
+            if res.message.content:
+                yield res.message.content
+            return
+        msgs.append(res.message)
+        for call in calls:
+            result = run_tool(call.function.name, dict(call.function.arguments or {}))
+            msgs.append({"role": "tool", "content": json.dumps(result, default=str), "tool_name": call.function.name})
+        yield TOOL_ROUND
 
 
 # --- Gemini (REST: https://ai.google.dev/api) -------------------------------
@@ -174,8 +208,8 @@ def _gemini_embed(texts: List[str], model: str, task: str, attempts: int, patien
     return out
 
 
-def _gemini_chat(messages: List[dict], model: str) -> Iterator[str]:
-    body = {
+def _gemini_body(messages: List[dict]) -> dict:
+    return {
         "systemInstruction": {"parts": [{"text": "\n\n".join(m["content"] for m in messages if m["role"] == "system")}]},
         "contents": [
             {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
@@ -184,7 +218,10 @@ def _gemini_chat(messages: List[dict], model: str) -> Iterator[str]:
         ],
         "generationConfig": {"temperature": 0.1},
     }
-    produced, finish = False, None
+
+
+def _gemini_parts(body: dict, model: str, finish: List[Optional[str]]) -> Iterator[dict]:
+    """Streams the parts of one model turn. finish[0] gets the finish or block reason."""
     request = _http.build_request(
         "POST", f"/models/{model}:streamGenerateContent", params={"alt": "sse"}, headers=_headers(), json=body
     )
@@ -194,14 +231,62 @@ def _gemini_chat(messages: List[dict], model: str) -> Iterator[str]:
             if not line.startswith("data:"):
                 continue
             data = json.loads(line[5:])
-            finish = data.get("promptFeedback", {}).get("blockReason") or finish
+            finish[0] = data.get("promptFeedback", {}).get("blockReason") or finish[0]
             for candidate in data.get("candidates", [])[:1]:
-                finish = candidate.get("finishReason") or finish
-                for part in candidate.get("content", {}).get("parts", []):
-                    if part.get("text") and not part.get("thought"):
-                        produced = True
-                        yield part["text"]
+                finish[0] = candidate.get("finishReason") or finish[0]
+                yield from candidate.get("content", {}).get("parts", [])
     finally:
         res.close()
+
+
+def _gemini_chat(messages: List[dict], model: str) -> Iterator[str]:
+    finish: List[Optional[str]] = [None]
+    produced = False
+    for part in _gemini_parts(_gemini_body(messages), model, finish):
+        if part.get("text") and not part.get("thought"):
+            produced = True
+            yield part["text"]
     if not produced:
-        raise GeminiError(f"Gemini returned no answer (reason: {finish or 'unknown'}).")
+        raise GeminiError(f"Gemini returned no answer (reason: {finish[0] or 'unknown'}).")
+
+
+def _gemini_schema(schema: dict) -> dict:
+    """Gemini's function schemas name types in upper case."""
+    out = {k: (_gemini_schema(v) if isinstance(v, dict) else v) for k, v in schema.items() if k != "properties"}
+    if "type" in schema:
+        out["type"] = schema["type"].upper()
+    if "properties" in schema:
+        out["properties"] = {k: _gemini_schema(v) for k, v in schema["properties"].items()}
+    return out
+
+
+def _gemini_agent(messages: List[dict], tools: List[dict], run_tool: RunTool, model: str) -> Iterator[Union[str, object]]:
+    body = _gemini_body(messages)
+    body["tools"] = [{"functionDeclarations": [{**t, "parameters": _gemini_schema(t["parameters"])} for t in tools]}]
+    finish: List[Optional[str]] = [None]
+    produced = False
+    for round_ in range(MAX_TOOL_ROUNDS + 1):
+        if round_ == MAX_TOOL_ROUNDS:
+            body["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
+        parts, calls = [], []
+        for part in _gemini_parts(body, model, finish):
+            parts.append(part)  # sent back whole: thinking models need their thoughtSignature to continue
+            if part.get("functionCall"):
+                calls.append(part["functionCall"])
+            elif part.get("text") and not part.get("thought"):
+                produced = True
+                yield part["text"]
+        log.info("gemini round %d: %d tool call(s), finish %s", round_ + 1, len(calls), finish[0])
+        if not calls:
+            break
+        body["contents"].append({"role": "model", "parts": parts})
+        body["contents"].append({
+            "role": "user",
+            "parts": [{"functionResponse": {"name": c["name"], "response": run_tool(c["name"], c.get("args") or {})}} for c in calls],
+        })
+        yield TOOL_ROUND
+    if not produced:
+        raise GeminiError(f"Gemini returned no answer (reason: {finish[0] or 'unknown'}).")
+    if finish[0] not in (None, "STOP"):  # e.g. MAX_TOKENS: say so rather than pass off a cut answer as whole
+        log.warning("gemini stopped early: %s", finish[0])
+        yield f"\n\n_(Gemini stopped before finishing this answer: {finish[0]}. Ask again, or ask for the rest.)_"

@@ -7,7 +7,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import DocStatus, Document, DocumentChunk, _id
 from app.runtime import get_runtime
-from app.services import llm, vectorstore
+from app.services import doc_facts, llm, vectorstore
 from app.services.chunking import chunk_pages
 from app.services.extraction import extract
 
@@ -32,7 +32,8 @@ def index_document(document_id: str) -> None:
         db.commit()
         rt = get_runtime(db)
         try:
-            pages = extract(read_original(doc), doc.file_type)
+            data = read_original(doc)
+            pages = extract(data, doc.file_type)
             chunks = chunk_pages(pages, settings.chunk_size_chars, settings.chunk_overlap_chars)
             if not chunks:
                 raise ValueError("No text could be extracted. Scanned PDFs (images only) are not supported yet.")
@@ -59,6 +60,10 @@ def index_document(document_id: str) -> None:
             doc.status = DocStatus.INDEXED
             doc.page_count = sum(1 for n, _ in pages if n is not None)
             doc.chunk_count = len(rows)
+            try:
+                doc_facts.save_rows(doc, data)
+            except Exception:  # noqa: BLE001 - a table count is a nice-to-have; it's retried when asked for
+                doc.table_count = doc.table_rows = None
             db.commit()
             log.info("indexed document %s (%d chunks)", doc.id, len(rows))
         except Exception as exc:  # noqa: BLE001 - any failure must be reported to the user, not crash the worker

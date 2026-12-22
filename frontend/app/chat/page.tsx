@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Drawer, Loading, ProgressBar, Skeleton, TypingDots, useConfirm } from "@/components/ui";
 import { api, streamChat, timeAgo, type Conversation, type KnowledgeBase, type Source, documentLink } from "@/lib/api";
 
@@ -373,7 +374,13 @@ function AssistantMessage({
         {message.content && (
           <div className={`prose-answer ${message.pending ? "streaming-caret" : ""}`} aria-busy={message.pending}>
             <Markdown
+              remarkPlugins={[remarkGfm]}
               components={{
+                table: ({ children }) => (
+                  <div className="table-scroll">
+                    <table>{children}</table>
+                  </div>
+                ),
                 a: ({ href, children }) => {
                   const rank = href?.startsWith("#cite-") ? Number(href.slice(6)) : null;
                   // A model can cite a number it was never given; don't dress that up as a real source.

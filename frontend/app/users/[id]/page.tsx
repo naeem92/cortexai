@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { EmptyState, ErrorBanner, Loading, Skeleton, Spinner, StatusBadge } from "@/components/ui";
 import {
   api,
@@ -459,7 +460,7 @@ function Transcript({ load, userId }: { load: () => Promise<{ messages: Message[
               <p className="whitespace-pre-wrap">{m.content}</p>
             ) : (
               <div className="prose-answer">
-                <Markdown>{m.content}</Markdown>
+                <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown>
               </div>
             )}
             <div className={`mt-1 text-[11px] ${m.role === "user" ? "text-white/70" : "text-slate-400"}`}>

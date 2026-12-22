@@ -135,10 +135,12 @@ def test_searches_only_the_selected_knowledge_bases(client, agent, platform, llm
     client.put(f"{API}/config", json={"knowledge_base_ids": [other]})
     user = agent["user"]
     say(client, platform, user, QUESTION)
-    assert last_sent(platform).startswith("Sorry, I couldn't find that") and llm_calls == []
+    assert last_sent(platform).startswith("Sorry, I couldn't find that")
+    assert llm_calls.results[-1][2]["passages"] == "" and "policy.txt" not in llm_calls[-1][0]["content"]
     client.put(f"{API}/config", json={"knowledge_base_ids": []})
+    calls = len(llm_calls)
     say(client, platform, user, QUESTION)
-    assert last_sent(platform) == wa.NOT_CONFIGURED and llm_calls == []
+    assert last_sent(platform) == wa.NOT_CONFIGURED and len(llm_calls) == calls
 
 
 def test_handover_keyword_silences_ai_until_handed_back(client, agent, platform):
@@ -198,11 +200,11 @@ def test_media_messages_and_disabled_agent(client, agent, platform):
 
 
 def test_gemini_failure_sends_the_busy_message(client, agent, platform, monkeypatch):
-    def down(messages, model):
+    def down(messages, tools, run_tool, model):
         raise RuntimeError("quota")
         yield  # pragma: no cover
 
-    monkeypatch.setattr(llm, "chat_stream", down)
+    monkeypatch.setattr(llm, "agent_stream", down)
     user = agent["user"]
     say(client, platform, user, QUESTION)
     assert last_sent(platform) == wa.BUSY and chat_of(user)[2][-1][:2] == ("assistant", "error")
@@ -274,6 +276,8 @@ def test_old_databases_get_the_new_columns(tmp_path):
         conn.execute(text("INSERT INTO knowledge_bases (id, name) VALUES ('k1', 'old kb')"))
         conn.execute(text("CREATE TABLE users (id VARCHAR(32) PRIMARY KEY, email VARCHAR(255))"))
         conn.execute(text("INSERT INTO users (id, email) VALUES ('u1', 'early@example.com')"))
+        conn.execute(text("CREATE TABLE documents (id VARCHAR(32) PRIMARY KEY, filename VARCHAR(255))"))
+        conn.execute(text("INSERT INTO documents (id, filename) VALUES ('d1', 'old.pdf')"))
         _add_new_columns(conn)
         _add_new_columns(conn)  # runs on every start: must be a no-op the second time
         cols = {c["name"] for c in inspect(conn).get_columns("conversations")}
@@ -284,6 +288,7 @@ def test_old_databases_get_the_new_columns(tmp_path):
         assert conn.execute(text("SELECT user_id FROM knowledge_bases")).one() == (None,)
         assert conn.execute(text("SELECT user_id FROM conversations")).one() == (None,)
         assert conn.execute(text("SELECT is_owner FROM users")).one() == (0,)  # nobody becomes owner by migration
+        assert conn.execute(text("SELECT table_count, table_rows FROM documents")).one() == (None, None)  # counted when asked
 
 
 def test_scheduled_poll_needs_the_secret(client, platform, monkeypatch):

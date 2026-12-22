@@ -93,6 +93,8 @@ class Document(Base):
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     page_count: Mapped[int] = mapped_column(Integer, default=0)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    table_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # None = not counted yet
+    table_rows: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 

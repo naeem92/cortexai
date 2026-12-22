@@ -46,8 +46,9 @@ def test_upload_index_ask_and_cite(client, llm_calls):
     assert answer == "The refund window is 30 days [1]."
     sources = events["sources"]["sources"]
     assert sources[0]["filename"] == "policy.txt" and "thirty days" in sources[0]["content"]
-    # the retrieved text reaches the model wrapped as untrusted source content
-    assert '<source id="1" file="policy.txt">' in llm_calls[0][-1]["content"]
+    # the model searched, and the retrieved text reached it wrapped as untrusted source content
+    name, _, result = llm_calls.results[0]
+    assert name == "search_documents" and '<source id="1" file="policy.txt">' in result["passages"]
 
     conv = client.get(f"/api/v1/conversations/{events['conversation']['conversation_id']}").json()
     assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
@@ -58,13 +59,13 @@ def test_upload_index_ask_and_cite(client, llm_calls):
     assert [m["role"] for m in llm_calls[1][1:3]] == ["user", "assistant"]
 
 
-def test_unrelated_question_abstains_without_calling_llm(client, llm_calls):
+def test_unrelated_question_finds_nothing_and_says_so(client, llm_calls):
     kb = make_kb(client)
     upload(client, kb)
     events, answer = ask(client, "Which football club won yesterday?", [kb])
     assert answer == NOT_FOUND
     assert events["sources"]["sources"] == []
-    assert llm_calls == []
+    assert llm_calls.results[-1][2]["passages"] == ""  # the search came back empty
 
 
 def test_knowledge_base_filter_isolates_results(client):

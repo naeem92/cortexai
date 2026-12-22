@@ -12,9 +12,7 @@ from app.db import SessionLocal, get_db
 from app.models import Conversation, Message, MessageSource, User, _id, _now
 from app.runtime import get_runtime
 from app.schemas import ChatIn, ConversationDetail, ConversationOut
-from app.services import llm
-from app.services.generation import NOT_FOUND, build_messages
-from app.services.retrieval import retrieve
+from app.services import assistant, llm
 
 router = APIRouter(tags=["chat"])
 log = logging.getLogger("cortexai.chat")
@@ -41,10 +39,11 @@ def chat(body: ChatIn, user: User = Depends(current_user), db: Session = Depends
         conv = Conversation(id=_id(), user_id=user.id, title=question[:80])
         db.add(conv)
     conv.knowledge_base_ids = body.knowledge_base_ids
-    history = [{"role": m.role, "content": m.content} for m in conv.messages[-HISTORY_TURNS:]]
+    history = assistant.history(conv.messages, HISTORY_TURNS)
     db.add(Message(conversation_id=conv.id, role="user", content=question))
     db.commit()
     conv_id, kb_ids = conv.id, body.knowledge_base_ids or mine  # nothing picked = all of the user's own
+    scope = "only the knowledge bases picked for this chat" if body.knowledge_base_ids and set(body.knowledge_base_ids) != set(mine) else "all of the user's knowledge bases"
 
     def stream():
         # The request's session closes before streaming starts, so the stream uses its own.
@@ -53,19 +52,20 @@ def chat(body: ChatIn, user: User = Depends(current_user), db: Session = Depends
         try:
             yield _event(type="conversation", conversation_id=conv_id)
             rt = get_runtime(sdb)
-            hits = retrieve(sdb, question, kb_ids, rt)
-            yield _event(
-                type="sources",
-                sources=[
-                    {"rank": i, "document_id": h.document_id, "chunk_id": h.chunk_id, "filename": h.filename,
-                     "page_number": h.page_number, "content": h.content, "relevance_score": h.score}
-                    for i, h in enumerate(hits, start=1)
-                ],
-            )
-            tokens = llm.chat_stream(build_messages(question, hits, history), rt.chat_model) if hits else [NOT_FOUND]
-            for token in tokens:
-                answer.append(token)
-                yield _event(type="token", content=token)
+            for kind, value in assistant.answer(sdb, question, kb_ids, history, rt, scope):
+                if kind == "sources":
+                    hits = value
+                    yield _event(
+                        type="sources",
+                        sources=[
+                            {"rank": i, "document_id": h.document_id, "chunk_id": h.chunk_id, "filename": h.filename,
+                             "page_number": h.page_number, "content": h.content, "relevance_score": h.score}
+                            for i, h in enumerate(hits, start=1)
+                        ],
+                    )
+                else:
+                    answer.append(value)
+                    yield _event(type="token", content=value)
             finished = True
         except Exception as exc:  # noqa: BLE001 - reported to the client as an error event
             log.warning("chat failed: %s", type(exc).__name__)

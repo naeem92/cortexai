@@ -117,3 +117,57 @@ def test_a_waiting_user_is_not_held_up_by_rate_limit_waits(gemini):
     with pytest.raises(llm.GeminiError, match="rate limit"):
         llm.embed_query("x", "gemini-embedding-001")
     assert len(seen) == 1
+
+
+def sse(*parts, finish="STOP"):
+    return lambda r: httpx.Response(200, text=f'data: {json.dumps({"candidates": [{"content": {"parts": list(parts)}, "finishReason": finish}]})}\n\n')
+
+
+TOOLS = [{"name": "document_details", "description": "Facts.",
+          "parameters": {"type": "object", "properties": {"document": {"type": "string"}}, "required": ["document"]}}]
+
+
+def test_tool_calls_round_trip_to_gemini(gemini):
+    seen, responses = gemini
+    call = {"functionCall": {"name": "document_details", "args": {"document": "rota.docx"}}, "thoughtSignature": "sig-1"}
+    responses.extend([sse(call), sse({"text": "It has 4 rows."})])
+    ran = []
+
+    def run_tool(name, args):
+        ran.append((name, args))
+        return {"tables": 1, "table_rows_including_headers": 4}
+
+    out = list(llm.agent_stream([{"role": "system", "content": "S"}, {"role": "user", "content": "rows?"}], TOOLS, run_tool, "m"))
+
+    assert out == [llm.TOOL_ROUND, "It has 4 rows."] and ran == [("document_details", {"document": "rota.docx"})]
+    first, second = (json.loads(r.content) for r in seen)
+    assert first["tools"][0]["functionDeclarations"][0]["parameters"]["properties"]["document"]["type"] == "STRING"
+    assert "toolConfig" not in first
+    model_turn, tool_turn = second["contents"][-2:]
+    assert model_turn == {"role": "model", "parts": [call]}  # signature kept, as thinking models require
+    assert tool_turn["parts"][0]["functionResponse"] == {"name": "document_details", "response": {"tables": 1, "table_rows_including_headers": 4}}
+
+
+def test_the_model_must_answer_after_the_last_lookup_round(gemini):
+    seen, responses = gemini
+    call = {"functionCall": {"name": "document_details", "args": {"document": "x"}}}
+    responses.extend([sse(call)] * llm.MAX_TOOL_ROUNDS + [sse({"text": "Done."})])
+
+    out = list(llm.agent_stream([{"role": "user", "content": "q"}], TOOLS, lambda n, a: {"ok": True}, "m"))
+
+    assert out[-1] == "Done." and out.count(llm.TOOL_ROUND) == llm.MAX_TOOL_ROUNDS
+    assert json.loads(seen[-1].content)["toolConfig"] == {"functionCallingConfig": {"mode": "NONE"}}
+
+
+def test_no_answer_after_lookups_is_an_error(gemini):
+    _, responses = gemini
+    responses.extend([sse({"functionCall": {"name": "document_details", "args": {}}}), sse(finish="MAX_TOKENS")])
+    with pytest.raises(llm.GeminiError, match="MAX_TOKENS"):
+        list(llm.agent_stream([{"role": "user", "content": "q"}], TOOLS, lambda n, a: {}, "m"))
+
+
+def test_an_answer_cut_short_says_so(gemini):
+    _, responses = gemini
+    responses.append(sse({"text": "Leave is 14 days and sick"}, finish="MAX_TOKENS"))
+    out = "".join(x for x in llm.agent_stream([{"role": "user", "content": "q"}], TOOLS, lambda n, a: {}, "m") if isinstance(x, str))
+    assert out.startswith("Leave is 14 days and sick") and "stopped before finishing this answer: MAX_TOKENS" in out

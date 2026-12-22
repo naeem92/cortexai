@@ -18,14 +18,15 @@ class Hit:
     score: float  # cosine similarity, 1 = identical
 
 
-def retrieve(db: Session, question: str, knowledge_base_ids: List[str], rt: Runtime) -> List[Hit]:
-    """Search only these knowledge bases. The caller passes ones the user owns; an empty list finds nothing."""
+def retrieve(db: Session, question: str, knowledge_base_ids: List[str], rt: Runtime, document_id: Optional[str] = None) -> List[Hit]:
+    """Search only these knowledge bases (and one document, if given). The caller passes knowledge bases the
+    user owns; an empty list finds nothing."""
     if not knowledge_base_ids:
         return []
     embedding = llm.embed_query(question, rt.embed_model)
     nearest = [
         (cid, dist)
-        for cid, dist in vectorstore.search(db, rt.embed_model, embedding, rt.top_k, knowledge_base_ids)
+        for cid, dist in vectorstore.search(db, rt.embed_model, embedding, rt.top_k, knowledge_base_ids, document_id)
         if dist <= rt.max_distance
     ]
     if not nearest:

@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.models import Setting
 from app.runtime import get_runtime
-from app.services import llm
-from app.services.generation import NOT_FOUND, build_messages
-from app.services.retrieval import Hit, retrieve
+from app.services import assistant
+from app.services.generation import NOT_FOUND
+from app.services.retrieval import Hit
 
 log = logging.getLogger("cortexai.whatsapp")
 
@@ -218,12 +218,13 @@ def compose_reply(db: Session, cfg: WhatsAppConfig, text: str, history: List[dic
     hits: List[Hit] = []
     try:
         rt = get_runtime(db)
-        hits = retrieve(db, text, cfg.knowledge_base_ids, rt)
-        answer = NOT_FOUND
-        if hits:
-            messages = build_messages(text, hits, history)
-            messages[0]["content"] += WHATSAPP_STYLE
-            answer = "".join(llm.chat_stream(messages, rt.chat_model)).strip()
+        parts = []
+        for kind, value in assistant.answer(db, text, cfg.knowledge_base_ids, history, rt, "the knowledge bases connected to this WhatsApp agent", WHATSAPP_STYLE):
+            if kind == "sources":
+                hits = value
+            else:
+                parts.append(value)
+        answer = "".join(parts).strip()
     except Exception as exc:  # noqa: BLE001 - the contact gets a polite retry message instead
         log.warning("whatsapp reply failed: %s", type(exc).__name__)
         return Reply("error", BUSY, hits)

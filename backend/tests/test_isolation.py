@@ -59,7 +59,7 @@ def test_chat_without_a_selection_searches_only_your_own_documents(new_user, llm
     # Bob has no knowledge bases: nothing to search, and Alice's matching document is never found
     events, answer = ask(bob, QUESTION)
     assert events["sources"]["sources"] == [] and answer == NOT_FOUND
-    assert len(llm_calls) == calls_before  # the model never saw anything
+    assert "has not uploaded any documents" in llm_calls[-1][0]["content"]  # told he has none
 
     # Bob's own documents are searched, Alice's still aren't
     bob_kb = make_kb(bob, "Bob notes")
