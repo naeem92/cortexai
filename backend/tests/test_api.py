@@ -1,4 +1,5 @@
 import json
+import secrets
 from datetime import timedelta
 
 from app.config import settings
@@ -163,10 +164,11 @@ def test_database_view_is_read_only_and_paginated(client):
 
 
 def test_password_is_required_when_set(client, monkeypatch):
-    monkeypatch.setattr(settings, "app_password", "s3cret-pass")
+    password = secrets.token_urlsafe(16)  # made up per run, so no password-like literal sits in the repo
+    monkeypatch.setattr(settings, "app_password", password)
     assert client.get("/api/v1/health").status_code == 401
     assert client.get("/api/v1/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert client.get("/api/v1/health", headers={"Authorization": "Bearer s3cret-pass"}).status_code == 200
+    assert client.get("/api/v1/health", headers={"Authorization": f"Bearer {password}"}).status_code == 200
 
 
 def test_vercel_refuses_to_run_without_a_password(client, monkeypatch):
@@ -179,8 +181,9 @@ def test_vercel_indexes_before_replying_and_stuck_jobs_can_be_retried(client, mo
     from app.models import DocStatus, Document, _now
 
     monkeypatch.setattr(settings, "vercel", True)
-    monkeypatch.setattr(settings, "app_password", "pw")
-    auth = {"Authorization": "Bearer pw"}
+    password = secrets.token_urlsafe(16)
+    monkeypatch.setattr(settings, "app_password", password)
+    auth = {"Authorization": f"Bearer {password}"}
     kb = client.post("/api/v1/knowledge-bases", json={"name": "KB"}, headers=auth).json()["id"]
     doc = client.post(
         "/api/v1/documents", data={"knowledge_base_id": kb}, files={"file": ("p.txt", POLICY.encode())}, headers=auth
@@ -195,3 +198,17 @@ def test_vercel_indexes_before_replying_and_stuck_jobs_can_be_retried(client, mo
         db.query(Document).filter_by(id=doc["id"]).update({"updated_at": _now() - timedelta(minutes=11)})
         db.commit()
     assert client.post(f"/api/v1/documents/{doc['id']}/reindex", headers=auth).json()["status"] == "indexed"
+
+
+def test_deleting_a_document_mid_indexing_does_not_crash_the_job(client, monkeypatch):
+    from app.services import ingestion
+
+    doc_id = upload(client, make_kb(client)).json()["id"]
+
+    def delete_then_fail(*_args, **_kwargs):
+        assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 204
+        raise RuntimeError("embedding failed")
+
+    monkeypatch.setattr(llm, "embed_documents", delete_then_fail)
+    ingestion.index_document(doc_id)  # must return quietly, not raise on the missing row
+    assert client.get(f"/api/v1/documents/{doc_id}").status_code == 404

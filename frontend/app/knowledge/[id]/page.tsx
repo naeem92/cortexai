@@ -1,13 +1,23 @@
 "use client";
 
-import { ArrowLeft, ExternalLink, Eye, FileText, MessageSquare, RotateCw, Trash2, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Eye, FileText, MessageSquare, RotateCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
-import { EmptyState, ErrorBanner, PageHeader, Spinner, StatusBadge } from "@/components/ui";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Drawer,
+  EmptyState,
+  ErrorBanner,
+  Loading,
+  PageHeader,
+  Skeleton,
+  Spinner,
+  StatusBadge,
+  UploadFileButton,
+  useConfirm,
+} from "@/components/ui";
 import { api, formatBytes, timeAgo, type Chunk, type Doc, type KnowledgeBase, fileLink } from "@/lib/api";
 
-const ACCEPT = ".pdf,.docx,.txt,.md";
 
 export default function KnowledgeBasePage() {
   const { id } = useParams<{ id: string }>();
@@ -15,12 +25,12 @@ export default function KnowledgeBasePage() {
   const [kb, setKb] = useState<KnowledgeBase | null>(null);
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(0);
-  const [dragging, setDragging] = useState(false);
   const [viewing, setViewing] = useState<Doc | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [acting, setActing] = useState<Record<string, "reindex" | "delete">>({}); // row actions in flight
+  const [deleting, setDeleting] = useState(false);
 
   const addError = (msg: string) => setErrors((e) => [...e, msg]);
+  const [confirmDialog, ask] = useConfirm();
 
   const load = useCallback(
     () =>
@@ -45,72 +55,117 @@ export default function KnowledgeBasePage() {
     return () => clearInterval(t);
   }, [busy, load]);
 
-  async function uploadFiles(files: FileList | File[]) {
-    const list = Array.from(files);
-    setUploading((n) => n + list.length);
-    await Promise.all(
-      list.map((f) =>
-        api
-          .upload(id, f)
-          .catch((e) => addError(`${f.name}: ${e.message}`))
-          .finally(() => setUploading((n) => n - 1)),
-      ),
-    );
-    load();
-  }
-
-  function onDrop(e: DragEvent) {
-    e.preventDefault();
-    setDragging(false);
-    if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
-  }
-
-  async function act(fn: () => Promise<unknown>) {
+  async function act(docId: string, kind: "reindex" | "delete", fn: () => Promise<unknown>) {
+    setActing((a) => ({ ...a, [docId]: kind }));
     try {
       await fn();
     } catch (e) {
       addError((e as Error).message);
     }
-    load();
+    await load();
+    setActing((a) => {
+      const rest = { ...a };
+      delete rest[docId];
+      return rest;
+    });
   }
 
   async function deleteKb() {
-    if (!kb || !confirm(`Delete “${kb.name}” and all ${kb.document_count} documents? This cannot be undone.`)) return;
+    if (!kb) return;
+    const ok = await ask({
+      title: "Delete this knowledge base?",
+      confirmLabel: "Delete knowledge base",
+      message: (
+        <>
+          <p>
+            <strong className="font-medium text-slate-900">{kb.name}</strong>
+            {kb.document_count > 0 &&
+              ` and its ${kb.document_count === 1 ? "1 document" : `${kb.document_count} documents`}`}{" "}
+            will be permanently deleted.
+          </p>
+          {kb.indexed_count > 0 && <p>Its indexed content will be removed from search, and chats will no longer cite it.</p>}
+          <p className="font-medium text-rose-600">This can’t be undone.</p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    setDeleting(true);
     try {
       await api.deleteKnowledgeBase(id);
       router.push("/knowledge");
     } catch (e) {
       addError((e as Error).message);
+      setDeleting(false);
     }
+  }
+
+  async function deleteDocument(d: Doc) {
+    const ok = await ask({
+      title: d.status === "indexed" ? "Delete this indexed document?" : "Delete this document?",
+      confirmLabel: "Delete document",
+      message: (
+        <>
+          <p>
+            Are you sure you want to delete{" "}
+            <strong className="font-medium break-words text-slate-900">{d.filename}</strong>?
+          </p>
+          {d.status === "indexed" && (
+            <p>
+              It’s indexed, so its {d.chunk_count === 1 ? "1 passage" : `${d.chunk_count} passages`} will be removed
+              from search and chats will no longer be able to cite it.
+            </p>
+          )}
+          <p className="font-medium text-rose-600">This can’t be undone.</p>
+        </>
+      ),
+    });
+    if (ok) act(d.id, "delete", () => api.deleteDocument(d.id));
   }
 
   if (!kb) {
     return (
-      <div className="mx-auto max-w-6xl px-8 py-10">
+      <div className="page max-w-6xl">
         {errors.map((m, i) => (
           <ErrorBanner key={i} message={m} />
         ))}
         {!errors.length && (
-          <div className="flex justify-center py-20">
-            <Spinner />
-          </div>
+          <Loading label="Loading knowledge base">
+            <Skeleton className="mb-5 h-4 w-32" />
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-56" />
+                <Skeleton className="h-4 w-72 max-w-full" />
+              </div>
+              <div className="flex gap-2">
+                <Skeleton className="h-9 w-24 rounded-lg" />
+                <Skeleton className="h-9 w-36 rounded-lg" />
+              </div>
+            </div>
+            <Skeleton className="mb-8 h-40 rounded-xl" />
+            <DocRowsSkeleton />
+          </Loading>
         )}
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <Link href="/knowledge" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft className="size-4" /> Knowledge bases
+    <div className="page max-w-6xl">
+      {confirmDialog}
+      <Link
+        href="/knowledge"
+        className="group mb-4 inline-flex items-center gap-1 text-sm text-slate-500 transition-colors hover:text-slate-800"
+      >
+        <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" /> Knowledge bases
       </Link>
       <PageHeader
         title={kb.name}
         description={kb.description || `${kb.document_count} documents · ${kb.indexed_count} indexed`}
         actions={
           <>
-            <button className="btn btn-danger" onClick={deleteKb}>
-              <Trash2 className="size-4" /> Delete
+            <button className="btn btn-danger" onClick={deleteKb} disabled={deleting}>
+              {deleting ? <Spinner className="size-4 text-rose-500" /> : <Trash2 className="size-4" />}
+              {deleting ? "Deleting…" : "Delete"}
             </button>
             <Link href={`/chat?kb=${kb.id}`} className="btn btn-primary">
               <MessageSquare className="size-4" /> Chat with this
@@ -123,46 +178,24 @@ export default function KnowledgeBasePage() {
         <ErrorBanner key={i} message={m} onClose={() => setErrors((e) => e.filter((_, j) => j !== i))} />
       ))}
 
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        onClick={() => fileInput.current?.click()}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileInput.current?.click()}
-        role="button"
-        tabIndex={0}
-        className={`mb-8 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${
-          dragging ? "border-brand-500 bg-brand-50" : "border-slate-300 bg-white hover:border-brand-300 hover:bg-slate-50"
-        }`}
-      >
-        <UploadCloud className={`size-8 ${dragging ? "text-brand-600" : "text-slate-400"}`} />
-        <p className="mt-3 text-sm font-medium text-slate-800">
-          {uploading > 0 ? `Uploading ${uploading} file${uploading > 1 ? "s" : ""}…` : "Drop files here or click to browse"}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">PDF, DOCX, TXT or Markdown</p>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          accept={ACCEPT}
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length) uploadFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      </div>
-
-      {docs?.length === 0 ? (
+      {docs === null ? (
+        <DocRowsSkeleton />
+      ) : docs.length === 0 ? (
         <EmptyState icon={<FileText className="size-5" />} title="No documents in this knowledge base">
-          Upload a file above. It will be searchable once its status is Indexed.
+          Upload a PDF, DOCX, TXT or Markdown file. It becomes searchable once its status is Indexed.
+          <div className="mt-4">
+            <UploadFileButton
+              kbId={id}
+              onUploaded={(results) => {
+                results.forEach((r) => r.error && addError(`${r.file.name}: ${r.error}`));
+                load();
+              }}
+            />
+          </div>
         </EmptyState>
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="card animate-fade-in overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
               <tr>
                 <th className="px-5 py-3">Document</th>
@@ -175,7 +208,7 @@ export default function KnowledgeBasePage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {docs?.map((d) => (
-                <tr key={d.id} className="group hover:bg-slate-50/60">
+                <tr key={d.id} className={`group transition-colors hover:bg-slate-50/70 ${acting[d.id] === "delete" ? "opacity-50" : ""}`}>
                   <td className="max-w-xs px-5 py-3">
                     <div className="flex items-center gap-3">
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 uppercase">
@@ -211,17 +244,18 @@ export default function KnowledgeBasePage() {
                       </a>
                       <IconButton
                         label={d.status === "failed" ? "Retry" : "Re-index"}
-                        disabled={d.status === "processing" || d.status === "pending"}
-                        onClick={() => act(() => api.reindex(d.id))}
+                        disabled={d.status === "processing" || d.status === "pending" || !!acting[d.id]}
+                        onClick={() => act(d.id, "reindex", () => api.reindex(d.id))}
                       >
-                        <RotateCw className="size-4" />
+                        {acting[d.id] === "reindex" ? <Spinner className="size-4 text-brand-500" /> : <RotateCw className="size-4" />}
                       </IconButton>
                       <IconButton
                         label="Delete"
                         danger
-                        onClick={() => confirm(`Delete “${d.filename}”?`) && act(() => api.deleteDocument(d.id))}
+                        disabled={!!acting[d.id]}
+                        onClick={() => deleteDocument(d)}
                       >
-                        <Trash2 className="size-4" />
+                        {acting[d.id] === "delete" ? <Spinner className="size-4 text-rose-500" /> : <Trash2 className="size-4" />}
                       </IconButton>
                     </div>
                   </td>
@@ -267,42 +301,58 @@ function ChunkViewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const [chunks, setChunks] = useState<Chunk[] | null>(null);
   useEffect(() => {
     api.chunks(doc.id).then(setChunks);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [doc.id, onClose]);
+  }, [doc.id]);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={onClose}>
-      <aside
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label={`Extracted text of ${doc.filename}`}
-      >
-        <header className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div className="min-w-0">
-            <h2 className="truncate font-semibold text-slate-900">{doc.filename}</h2>
-            <p className="text-xs text-slate-500">{doc.chunk_count} chunks as stored in the index</p>
-          </div>
-          <button className="btn btn-ghost p-1.5" onClick={onClose} aria-label="Close">
-            <X className="size-5" />
-          </button>
-        </header>
-        <div className="flex-1 space-y-4 overflow-y-auto p-6">
-          {!chunks && <Spinner />}
-          {chunks?.map((c) => (
-            <div key={c.id} className="rounded-lg border border-slate-200">
-              <div className="flex gap-3 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
-                <span>Chunk {c.chunk_index + 1}</span>
-                {c.page_number && <span>Page {c.page_number}</span>}
-                <span className="ml-auto">{c.content.length} chars</span>
+    <Drawer open onClose={onClose} title={doc.filename} subtitle={`${doc.chunk_count} chunks as stored in the index`}>
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+        {!chunks && (
+          <Loading label="Loading extracted text" className="space-y-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-lg border border-slate-200">
+                <div className="flex gap-3 border-b border-slate-100 bg-slate-50 px-3 py-2">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-3 w-12" />
+                </div>
+                <div className="space-y-2 p-3">
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="h-3.5 w-11/12" />
+                  <Skeleton className="h-3.5 w-3/4" />
+                </div>
               </div>
-              <p className="px-3 py-2 text-sm whitespace-pre-wrap text-slate-700">{c.content}</p>
+            ))}
+          </Loading>
+        )}
+        {chunks?.map((c) => (
+          <div key={c.id} className="animate-fade-in rounded-lg border border-slate-200">
+            <div className="flex gap-3 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
+              <span>Chunk {c.chunk_index + 1}</span>
+              {c.page_number && <span>Page {c.page_number}</span>}
+              <span className="ml-auto">{c.content.length} chars</span>
             </div>
-          ))}
+            <p className="px-3 py-2 text-sm leading-6 whitespace-pre-wrap text-slate-700">{c.content}</p>
+          </div>
+        ))}
+      </div>
+    </Drawer>
+  );
+}
+
+function DocRowsSkeleton() {
+  return (
+    <Loading label="Loading documents" className="card overflow-hidden">
+      <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+        <Skeleton className="h-3 w-24" />
+      </div>
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="flex items-center gap-4 border-b border-slate-100 px-5 py-3.5 last:border-0">
+          <Skeleton className="h-4 w-8" />
+          <Skeleton className="h-4 flex-1" />
+          <Skeleton className="h-5 w-20 rounded-full" />
+          <Skeleton className="hidden h-4 w-14 sm:block" />
+          <Skeleton className="hidden h-4 w-24 sm:block" />
         </div>
-      </aside>
-    </div>
+      ))}
+    </Loading>
   );
 }

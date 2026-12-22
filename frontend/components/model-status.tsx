@@ -1,5 +1,6 @@
 import { CheckCircle2, Terminal, XCircle } from "lucide-react";
 import type { Health } from "@/lib/api";
+import { Loading, Skeleton } from "@/components/ui";
 
 /** Shows whether the AI provider and both models are available, with what to do about anything missing. */
 export function ModelStatus({ health, offline }: { health: Health | null; offline: boolean }) {
@@ -10,7 +11,19 @@ export function ModelStatus({ health, offline }: { health: Health | null; offlin
       </SetupCard>
     );
   }
-  if (!health) return null;
+  if (!health) {
+    return (
+      <Loading label="Checking AI status" className="card space-y-3 p-5">
+        <Skeleton className="h-4 w-20" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center justify-between gap-3">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-28" />
+          </div>
+        ))}
+      </Loading>
+    );
+  }
   const gemini = health.provider === "gemini";
   const rows = [
     {
@@ -30,7 +43,7 @@ export function ModelStatus({ health, offline }: { health: Health | null; offlin
       ].filter(Boolean) as string[]);
 
   return (
-    <div className="card p-5">
+    <div className="card animate-fade-in p-5">
       <h2 className="text-sm font-semibold text-slate-900">AI status</h2>
       <ul className="mt-3 space-y-2.5">
         {rows.map((r) => (

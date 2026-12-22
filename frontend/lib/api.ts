@@ -157,6 +157,9 @@ const json = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** File types the upload pickers accept. */
+export const ACCEPT = ".pdf,.docx,.txt,.md";
+
 export const api = {
   health: () => request<Health>("/health"),
   stats: () => request<Stats>("/stats"),

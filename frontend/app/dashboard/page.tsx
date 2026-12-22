@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRight, Database, FileText, Layers, Library, MessageSq
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ModelStatus } from "@/components/model-status";
-import { EmptyState, PageHeader, Spinner, StatusBadge } from "@/components/ui";
+import { EmptyState, Loading, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
 import { api, formatBytes, timeAgo, type Health, type Stats } from "@/lib/api";
 
 export default function DashboardPage() {
@@ -36,13 +36,15 @@ export default function DashboardPage() {
     : [];
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
+    <div className="page max-w-6xl">
       <PageHeader
         title="Dashboard"
         description={
-          health?.provider === "gemini"
-            ? "Answers by Google Gemini. Your files and search index are stored on this computer."
-            : "Your private document assistant. Everything runs on this computer."
+          health?.provider === "ollama"
+            ? "Your private document assistant. Everything runs on this computer."
+            : health
+              ? "Answers by Google Gemini, grounded in your own documents and cited to the source."
+              : "Ask questions about your documents and get answers cited to the source."
         }
         actions={
           <>
@@ -56,11 +58,7 @@ export default function DashboardPage() {
         }
       />
 
-      {!stats && !offline && (
-        <div className="flex justify-center py-20">
-          <Spinner />
-        </div>
-      )}
+      {!stats && !offline && <DashboardSkeleton />}
 
       {offline && !stats && (
         <div className="max-w-xl">
@@ -69,15 +67,19 @@ export default function DashboardPage() {
       )}
 
       {stats && (
-        <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="animate-fade-in">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {tiles.map(({ label, value, icon: Icon, hint }) => (
-              <div key={label} className="card p-5">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-sm">{label}</span>
-                  <Icon className="size-4" />
+              <div key={label} className="card p-4 transition hover:shadow-md sm:p-5">
+                <div className="flex items-center justify-between gap-2 text-slate-500">
+                  <span className="truncate text-xs font-medium sm:text-sm">{label}</span>
+                  <span className="rounded-md bg-brand-50 p-1.5 text-brand-600">
+                    <Icon className="size-4" />
+                  </span>
                 </div>
-                <div className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{value.toLocaleString()}</div>
+                <div className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-3xl">
+                  {value.toLocaleString()}
+                </div>
                 {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
               </div>
             ))}
@@ -102,11 +104,11 @@ export default function DashboardPage() {
                       <li key={d.id}>
                         <Link
                           href={`/knowledge/${d.knowledge_base_id}`}
-                          className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50"
+                          className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 sm:px-5"
                         >
                           <FileText className="size-4 shrink-0 text-slate-400" />
                           <span className="flex-1 truncate text-sm text-slate-800">{d.filename}</span>
-                          <span className="text-xs text-slate-400">{timeAgo(d.updated_at)}</span>
+                          <span className="hidden text-xs text-slate-400 sm:inline">{timeAgo(d.updated_at)}</span>
                           <StatusBadge status={d.status} />
                         </Link>
                       </li>
@@ -128,11 +130,11 @@ export default function DashboardPage() {
                   <ul className="divide-y divide-slate-100">
                     {stats.recent_conversations.map((c) => (
                       <li key={c.id}>
-                        <Link href={`/chat?c=${c.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50">
+                        <Link href={`/chat?c=${c.id}`} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 sm:px-5">
                           <MessageSquare className="size-4 shrink-0 text-slate-400" />
                           <span className="flex-1 truncate text-sm text-slate-800">{c.title}</span>
-                          <span className="text-xs text-slate-400">{timeAgo(c.updated_at)}</span>
-                          <ArrowRight className="size-3.5 text-slate-300" />
+                          <span className="hidden text-xs text-slate-400 sm:inline">{timeAgo(c.updated_at)}</span>
+                          <ArrowRight className="size-3.5 text-slate-300 transition-transform group-hover:translate-x-0.5" />
                         </Link>
                       </li>
                     ))}
@@ -162,9 +164,56 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <Loading label="Loading dashboard">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="card p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="size-7" />
+            </div>
+            <Skeleton className="mt-4 h-8 w-16" />
+            <Skeleton className="mt-2 h-3 w-12" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          {[0, 1].map((card) => (
+            <div key={card} className="card">
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex items-center gap-3 border-b border-slate-50 px-5 py-3.5 last:border-0">
+                  <Skeleton className="size-4" />
+                  <Skeleton className="h-4 flex-1" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="card space-y-3 p-5">
+          <Skeleton className="h-4 w-20" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center justify-between">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </Loading>
   );
 }
 

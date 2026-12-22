@@ -1,18 +1,23 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import { Sidebar } from "@/components/sidebar";
 import "./globals.css";
 
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+
 export const metadata: Metadata = {
   title: "CortexAI",
-  description: "Private, local-first knowledge assistant",
+  description: "Private knowledge assistant: ask your documents, get cited answers",
 };
+
+export const viewport: Viewport = { themeColor: "#020617" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
-      <body className="flex h-screen overflow-hidden">
+    <html lang="en" className={inter.variable}>
+      <body className="flex h-dvh flex-col overflow-hidden lg:flex-row">
         <Sidebar />
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       </body>
     </html>
   );

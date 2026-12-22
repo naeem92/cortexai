@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Database, Lock, RefreshCw, Table2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Database, Lock, RefreshCw, Table2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { ErrorBanner, PageHeader, Spinner } from "@/components/ui";
+import { Drawer, ErrorBanner, Loading, PageHeader, ProgressBar, Skeleton } from "@/components/ui";
 import { api, type DbPage, type DbTable } from "@/lib/api";
 
 const PAGE_SIZE = 50;
@@ -63,7 +63,7 @@ export default function DatabasePage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-8 py-10">
+    <div className="page max-w-7xl">
       <PageHeader
         title="Database"
         description="Read-only view of the app's database tables."
@@ -72,8 +72,8 @@ export default function DatabasePage() {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
               <Lock className="size-3" /> Read-only
             </span>
-            <button className="btn btn-secondary" onClick={refresh}>
-              <RefreshCw className="size-4" /> Refresh
+            <button className="btn btn-secondary" onClick={refresh} disabled={loading}>
+              <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
           </>
         }
@@ -82,12 +82,23 @@ export default function DatabasePage() {
 
       <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
         <nav className="card h-fit p-2" aria-label="Tables">
-          {!tables && !error && <Spinner className="m-3 size-5" />}
+          {!tables && !error && (
+            <Loading label="Loading tables" className="space-y-1">
+              {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="flex items-center gap-2 px-3 py-2.5">
+                  <Skeleton className="size-4" />
+                  <Skeleton className="h-3.5 flex-1" />
+                  <Skeleton className="h-3 w-5" />
+                </div>
+              ))}
+            </Loading>
+          )}
           {tables?.map((t) => (
             <button
               key={t.name}
               onClick={() => selectTable(t.name)}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${
+              aria-current={t.name === selected ? "true" : undefined}
+              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
                 t.name === selected ? "bg-brand-50 font-medium text-brand-700" : "text-slate-700 hover:bg-slate-50"
               }`}
             >
@@ -98,14 +109,19 @@ export default function DatabasePage() {
           ))}
         </nav>
 
-        <section className="card min-w-0 overflow-hidden">
+        <section className="card relative min-w-0 overflow-hidden">
+          {loading && page && <ProgressBar className="absolute inset-x-0 top-0 z-10" />}
           {!page ? (
-            <div className="flex justify-center py-20">
-              {loading ? <Spinner /> : <Database className="size-6 text-slate-300" />}
-            </div>
+            loading || (!tables && !error) ? (
+              <RowsSkeleton />
+            ) : (
+              <div className="flex justify-center py-20">
+                <Database className="size-6 text-slate-300" />
+              </div>
+            )
           ) : (
             <>
-              <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-3">
+              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
                 <div>
                   <h2 className="font-mono text-sm font-semibold text-slate-900">{page.name}</h2>
                   <p className="text-xs text-slate-500">
@@ -123,7 +139,7 @@ export default function DatabasePage() {
               {page.rows.length === 0 ? (
                 <p className="px-5 py-12 text-center text-sm text-slate-500">This table is empty.</p>
               ) : (
-                <div className={`max-h-[70vh] overflow-auto ${loading ? "opacity-60" : ""}`}>
+                <div className={`max-h-[70vh] animate-fade-in overflow-auto transition-opacity ${loading ? "opacity-50" : ""}`}>
                   <table className="w-full text-left text-xs">
                     <thead className="sticky top-0 bg-slate-50 text-slate-500">
                       <tr>
@@ -141,7 +157,7 @@ export default function DatabasePage() {
                           onClick={() => setRecord(row)}
                           onKeyDown={(e) => e.key === "Enter" && setRecord(row)}
                           tabIndex={0}
-                          className="cursor-pointer hover:bg-brand-50/40 focus:bg-brand-50/60 focus:outline-none"
+                          className="cursor-pointer transition-colors hover:bg-brand-50/40 focus:bg-brand-50/60 focus:outline-none"
                         >
                           {page.columns.map((c) => (
                             <td
@@ -213,44 +229,46 @@ function RecordDrawer({
   record: Record<string, unknown>;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={onClose}>
-      <aside
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label={`Record from ${table}`}
-      >
-        <header className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div>
-            <h2 className="font-semibold text-slate-900">Record</h2>
-            <p className="font-mono text-xs text-slate-500">{table}</p>
+    <Drawer open onClose={onClose} title="Record" subtitle={<span className="font-mono">{table}</span>}>
+      <dl className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+        {columns.map((c) => (
+          <div key={c} className="grid gap-1 px-5 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4 sm:px-6">
+            <dt className="font-mono text-xs font-medium text-slate-500">{c}</dt>
+            <dd
+              className={`font-mono text-xs break-words whitespace-pre-wrap ${
+                record[c] === null ? "text-slate-300 italic" : "text-slate-800"
+              }`}
+            >
+              {show(record[c])}
+            </dd>
           </div>
-          <button className="btn btn-ghost p-1.5" onClick={onClose} aria-label="Close">
-            <X className="size-5" />
-          </button>
-        </header>
-        <dl className="flex-1 divide-y divide-slate-100 overflow-y-auto">
-          {columns.map((c) => (
-            <div key={c} className="grid grid-cols-[10rem_1fr] gap-4 px-6 py-3">
-              <dt className="font-mono text-xs font-medium text-slate-500">{c}</dt>
-              <dd
-                className={`font-mono text-xs break-words whitespace-pre-wrap ${
-                  record[c] === null ? "text-slate-300 italic" : "text-slate-800"
-                }`}
-              >
-                {show(record[c])}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </aside>
-    </div>
+        ))}
+      </dl>
+    </Drawer>
+  );
+}
+
+function RowsSkeleton() {
+  return (
+    <Loading label="Loading rows">
+      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+        <div className="space-y-1.5">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3 w-56" />
+        </div>
+        <Skeleton className="h-8 w-28 rounded-lg" />
+      </div>
+      <div className="space-y-0 divide-y divide-slate-100">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+          <div key={i} className="flex gap-4 px-3 py-2.5">
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-3.5 w-32" />
+            <Skeleton className="h-3.5 flex-1" />
+            <Skeleton className="hidden h-3.5 w-20 sm:block" />
+          </div>
+        ))}
+      </div>
+    </Loading>
   );
 }

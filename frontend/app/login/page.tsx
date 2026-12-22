@@ -1,6 +1,7 @@
 "use client";
 
 import { BrainCircuit, LockKeyhole } from "lucide-react";
+import { Spinner } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api, auth } from "@/lib/api";
@@ -32,8 +33,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-slate-50 p-6">
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-5 p-8">
+    <div className="flex min-h-full items-center justify-center bg-gradient-to-b from-slate-50 to-brand-50/40 p-4 sm:p-6">
+      <form onSubmit={submit} className="card w-full max-w-sm animate-fade-in space-y-5 p-6 shadow-xl shadow-slate-900/5 sm:p-8">
         <div className="flex items-center gap-2.5">
           <div className="rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 p-1.5 text-white">
             <BrainCircuit className="size-5" />
@@ -56,12 +57,12 @@ export default function LoginPage() {
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="animate-fade-in text-sm text-rose-600">
             {error}
           </p>
         )}
         <button type="submit" className="btn btn-primary w-full justify-center" disabled={checking || !password}>
-          <LockKeyhole className="size-4" />
+          {checking ? <Spinner className="size-4 text-white/80" /> : <LockKeyhole className="size-4" />}
           {checking ? "Checking…" : "Sign in"}
         </button>
       </form>

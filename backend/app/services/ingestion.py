@@ -64,6 +64,8 @@ def index_document(document_id: str) -> None:
         except Exception as exc:  # noqa: BLE001 - any failure must be reported to the user, not crash the worker
             db.rollback()
             doc = db.get(Document, document_id)
+            if doc is None:  # deleted while indexing: nothing to report the failure on
+                return
             doc.status, doc.error = DocStatus.FAILED, llm.friendly_error(exc)
             db.commit()
             log.warning("indexing failed for document %s: %s", document_id, type(exc).__name__)
