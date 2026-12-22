@@ -2,6 +2,7 @@
 
 import {
   BrainCircuit,
+  ChevronDown,
   ChevronsUpDown,
   Database,
   LayoutDashboard,
@@ -116,7 +117,7 @@ function Navigation({
   const fade = `truncate whitespace-nowrap transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
   const item = (active: boolean) =>
     `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
-      active ? "bg-neutral-700 text-white" : "text-neutral-300 hover:bg-neutral-700/50 hover:text-white"
+      active ? "selected-dark" : "text-neutral-300 hover:bg-neutral-700/40 hover:text-white"
     }`;
   const iconClass = (active: boolean) =>
     `size-[18px] shrink-0 transition-colors ${active ? "text-white" : "text-neutral-400 group-hover:text-neutral-200"}`;
@@ -258,12 +259,27 @@ function Recents({ onPick }: { onPick: () => void }) {
   const pathname = usePathname();
   const chatId = useSearchParams().get("c");
   const activeId = pathname === "/chat" ? chatId : null;
+  const [open, setOpen] = useState(true);
   return (
     <section aria-labelledby="recents-heading" className="flex min-h-0 flex-1 flex-col whitespace-nowrap">
-      <h2 id="recents-heading" className="px-5 pt-4 pb-1.5 text-xs font-medium text-neutral-400">
-        Recents
+      <h2 id="recents-heading" className="px-2 pt-3 pb-1">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls="recent-chats"
+          className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-medium tracking-wider text-neutral-400 uppercase transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
+        >
+          Recent messages
+          <ChevronDown className={`size-4 transition-transform duration-200 ${open ? "" : "-rotate-90"}`} aria-hidden />
+        </button>
       </h2>
-      <nav aria-label="Recent chats" className="scrollbar-dark min-h-0 flex-1 space-y-px overflow-y-auto px-2 pb-2">
+      <nav
+        id="recent-chats"
+        hidden={!open}
+        aria-label="Recent chats"
+        className="scrollbar-dark min-h-0 flex-1 space-y-px overflow-y-auto px-2 pb-2"
+      >
         {conversations === null ? (
           <div role="status" aria-label="Loading chats" className="space-y-3 px-3 py-2">
             {[80, 65, 90, 55, 75].map((w) => (
@@ -281,7 +297,7 @@ function Recents({ onPick }: { onPick: () => void }) {
               title={c.title}
               aria-current={c.id === activeId ? "page" : undefined}
               className={`block truncate rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
-                c.id === activeId ? "bg-neutral-700 text-white" : "text-neutral-300 hover:bg-neutral-700/50 hover:text-white"
+                c.id === activeId ? "selected-dark" : "text-neutral-300 hover:bg-neutral-700/40 hover:text-white"
               }`}
             >
               {c.title}
@@ -381,7 +397,7 @@ function AccountMenu({
         aria-controls={menu ? "account-menu" : undefined}
         aria-label={`Account: ${user.name}`}
         className={`group flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-150 ${
-          menu || active ? "bg-neutral-700" : "hover:bg-neutral-700/50"
+          menu || active ? "selected-dark" : "hover:bg-neutral-700/40"
         }`}
       >
         {avatar}

@@ -102,7 +102,7 @@ export function AgentTab({
                     <label
                       key={kb.id}
                       className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition ${
-                        on ? "border-brand-300 bg-brand-50/60 ring-1 ring-brand-200" : "border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50"
+                        on ? "border-neutral-300 bg-neutral-100" : "border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50"
                       }`}
                     >
                       <input type="checkbox" checked={on} onChange={() => toggleKb(kb.id)} className="mt-0.5 size-4 accent-brand-600" />

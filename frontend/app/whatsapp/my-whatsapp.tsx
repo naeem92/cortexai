@@ -254,7 +254,7 @@ function Chats({ convs }: { convs: WaConversation[] | null }) {
               <button
                 onClick={() => setSelected(c.id)}
                 aria-current={c.id === open ? "true" : undefined}
-                className={`w-full px-4 py-3 text-left transition-colors ${c.id === open ? "bg-brand-50" : "hover:bg-neutral-50"}`}
+                className={`w-full px-4 py-3 text-left transition-colors ${c.id === open ? "selected" : "hover:bg-neutral-50"}`}
               >
                 <span className="block truncate text-sm font-medium text-neutral-900">{c.contact_name || "WhatsApp chat"}</span>
                 <span className="block truncate text-xs text-neutral-500">{c.last_message}</span>

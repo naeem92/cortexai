@@ -124,7 +124,7 @@ export default function KnowledgeBasePage() {
 
   if (!kb) {
     return (
-      <div className="page max-w-6xl">
+      <div className="page">
         {errors.map((m, i) => (
           <ErrorBanner key={i} message={m} />
         ))}
@@ -150,7 +150,7 @@ export default function KnowledgeBasePage() {
   }
 
   return (
-    <div className="page max-w-6xl">
+    <div className="page">
       {confirmDialog}
       <Link
         href="/knowledge"

@@ -233,7 +233,7 @@ function Chat() {
               {messages.map((m) =>
                 m.role === "user" ? (
                   <div key={m.id} className="flex animate-fade-in justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap text-white shadow-sm shadow-brand-600/20">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-neutral-200/70 px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap text-neutral-900">
                       {m.content}
                     </div>
                   </div>
@@ -253,7 +253,7 @@ function Chat() {
 
         <div className="border-t border-neutral-200 bg-white px-3 py-3 sm:px-6 sm:py-4">
           <div className="mx-auto max-w-3xl">
-            <div className="flex items-end gap-2 rounded-2xl border border-neutral-200 bg-white p-2 shadow-sm transition focus-within:border-brand-500 focus-within:shadow-md focus-within:ring-4 focus-within:ring-brand-100">
+            <div className="flex items-end gap-2 rounded-[28px] border border-neutral-200 bg-white py-2 pr-2 pl-4 shadow-sm transition focus-within:border-neutral-300 focus-within:shadow-md">
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -266,15 +266,15 @@ function Chat() {
                 rows={Math.min(6, Math.max(1, input.split("\n").length))}
                 placeholder="Ask a question about your documents…"
                 aria-label="Question"
-                className="max-h-48 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-neutral-400"
+                className="max-h-48 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-neutral-400"
               />
               {streaming ? (
-                <button className="btn btn-secondary size-9 p-0" onClick={() => abortRef.current?.abort()} aria-label="Stop">
+                <button className="btn btn-secondary size-10 rounded-full p-0" onClick={() => abortRef.current?.abort()} aria-label="Stop">
                   <Square className="size-3.5 fill-current" />
                 </button>
               ) : (
                 <button
-                  className="btn btn-primary size-9 p-0"
+                  className="btn btn-primary size-10 rounded-full p-0"
                   onClick={() => send(input)}
                   disabled={!input.trim()}
                   aria-label="Send"
@@ -496,7 +496,7 @@ function SourceList({ sources, highlight }: { sources: Source[]; highlight: numb
           }}
           className={`rounded-xl border p-3 transition duration-200 ${
             highlight === s.rank
-              ? "border-brand-400 bg-brand-50/50 ring-2 ring-brand-100"
+              ? "border-neutral-300 bg-neutral-100"
               : "border-neutral-200 hover:border-neutral-300"
           }`}
         >

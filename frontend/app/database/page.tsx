@@ -63,7 +63,7 @@ export default function DatabasePage() {
   }
 
   return (
-    <div className="page max-w-7xl">
+    <div className="page">
       <PageHeader
         title="Database"
         description="Read-only view of the app's database tables."
@@ -99,7 +99,7 @@ export default function DatabasePage() {
               onClick={() => selectTable(t.name)}
               aria-current={t.name === selected ? "true" : undefined}
               className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                t.name === selected ? "bg-brand-50 font-medium text-brand-700" : "text-neutral-700 hover:bg-neutral-50"
+                t.name === selected ? "selected font-medium" : "text-neutral-700 hover:bg-neutral-50"
               }`}
             >
               <Table2 className="size-4 shrink-0 opacity-60" />
@@ -157,7 +157,7 @@ export default function DatabasePage() {
                           onClick={() => setRecord(row)}
                           onKeyDown={(e) => e.key === "Enter" && setRecord(row)}
                           tabIndex={0}
-                          className="cursor-pointer transition-colors hover:bg-brand-50/40 focus:bg-brand-50/60 focus:outline-none"
+                          className="cursor-pointer transition-colors hover:bg-neutral-50 focus:bg-neutral-100 focus:outline-none"
                         >
                           {page.columns.map((c) => (
                             <td
