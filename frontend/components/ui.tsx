@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Clock, Loader2, Plus, UploadCloud, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Plus, UploadCloud, X, XCircle } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ACCEPT, api, type Doc, type DocStatus } from "@/lib/api";
@@ -59,7 +59,11 @@ export function ErrorBanner({ message, onClose }: { message: string; onClose?: (
       <AlertTriangle className="mt-0.5 size-4 shrink-0" />
       <p className="flex-1">{message}</p>
       {onClose && (
-        <button onClick={onClose} className="rounded p-0.5 text-rose-500 transition hover:bg-rose-100 hover:text-rose-800" aria-label="Dismiss">
+        <button
+          onClick={onClose}
+          className="rounded p-0.5 text-rose-500 transition hover:bg-rose-100 hover:text-rose-800"
+          aria-label="Dismiss"
+        >
           <X className="size-4" />
         </button>
       )}
@@ -312,6 +316,26 @@ function ConfirmDialog({
 }
 
 /** A titled group of form fields inside a `card divide-y` form. */
+/** A password field with an eye button that shows or hides what was typed. */
+export function PasswordInput({ className = "", ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <input {...input} type={shown ? "text" : "password"} className={`input w-full pr-10 ${className}`} />
+      <button
+        type="button"
+        onClick={() => setShown(!shown)}
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        title={shown ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-400 transition-colors hover:text-slate-700 focus-visible:text-brand-600 focus-visible:outline-none"
+      >
+        {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </div>
+  );
+}
+
 export function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <section className="px-4 py-5 sm:px-6">

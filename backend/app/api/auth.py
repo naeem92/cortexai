@@ -13,7 +13,7 @@ from app.auth import (
 )
 from app.db import get_db
 from app.models import AuthSession, LoginFailure, User
-from app.schemas import LoginIn, RegisterIn
+from app.schemas import LoginIn, PasswordIn, ProfileIn, RegisterIn
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -51,16 +51,28 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     return _signed_in(db, user)
 
 
-@router.post("/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    email = normalize_email(body.email)
+def _count_attempt(db: Session, email: str) -> datetime:
+    """Record a password attempt before the slow check, so parallel guesses can't all slip under the limit."""
     since = datetime.now(timezone.utc) - FAILURE_WINDOW
-    # Count the attempt before the slow password check, so parallel guesses can't all slip under the limit.
-    attempt = LoginFailure(email=email)
-    db.add(attempt)
+    db.add(LoginFailure(email=email))
     db.commit()
     if db.query(LoginFailure).filter(LoginFailure.email == email, LoginFailure.created_at > since).count() > MAX_FAILURES:
         raise HTTPException(429, "Too many failed sign-ins. Wait 15 minutes and try again.")
+    return since
+
+
+def _check_current_password(db: Session, user: User, password: str) -> None:
+    """Confirms a signed-in user's password; wrong guesses count toward the same limit as sign-in."""
+    _count_attempt(db, user.email)
+    if not verify_password(password, user.password_hash):
+        raise HTTPException(400, "Your current password is wrong.")  # not 401: the session itself is fine
+    db.query(LoginFailure).filter_by(email=user.email).delete()
+
+
+@router.post("/login")
+def login(body: LoginIn, db: Session = Depends(get_db)):
+    email = normalize_email(body.email)
+    since = _count_attempt(db, email)
     user = db.query(User).filter_by(email=email).one_or_none()
     if not verify_password(body.password, user.password_hash if user else _DUMMY_HASH) or user is None:
         db.query(LoginFailure).filter(LoginFailure.created_at <= since).delete()  # keep the table small
@@ -79,3 +91,39 @@ def logout(session: AuthSession = Depends(current_session), db: Session = Depend
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return user_out(user)
+
+
+@router.patch("/me")
+def update_me(body: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    email, name = normalize_email(body.email), body.name.strip()
+    if not name:
+        raise HTTPException(422, "Please enter your name.")
+    if not EMAIL.match(email):
+        raise HTTPException(422, "Please enter a valid email address.")
+    if email != user.email:
+        # the email is the sign-in name, so changing it needs the password, not just an open session
+        _check_current_password(db, user, body.current_password)
+        if db.query(User).filter(User.email == email, User.id != user.id).count():
+            raise HTTPException(409, "Another account already uses this email.")
+    user.name, user.email = name, email
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Another account already uses this email.")
+    return user_out(user)
+
+
+@router.post("/password")
+def change_password(
+    body: PasswordIn, session: AuthSession = Depends(current_session), db: Session = Depends(get_db)
+):
+    user = session.user
+    _check_current_password(db, user, body.current_password)
+    if problem := password_problem(body.new_password):
+        raise HTTPException(422, problem)
+    user.password_hash = hash_password(body.new_password)
+    # sign out every other device; this one stays signed in
+    db.query(AuthSession).filter(AuthSession.user_id == user.id, AuthSession.id != session.id).delete()
+    db.commit()
+    return {"ok": True}

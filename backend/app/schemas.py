@@ -144,3 +144,14 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(max_length=200)
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(max_length=120)
+    email: str = Field(max_length=255)
+    current_password: str = Field(default="", max_length=200)  # needed only to change the email
+
+
+class PasswordIn(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(max_length=200)

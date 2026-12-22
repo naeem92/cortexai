@@ -1,5 +1,6 @@
 import { BrainCircuit } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
+import { PasswordInput } from "@/components/ui";
 
 /** The centred card shared by the Log in and Create account pages. */
 export function AuthCard({
@@ -37,7 +38,7 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
   return (
     <label className="block space-y-1.5">
       <span className="text-sm font-medium text-slate-700">{label}</span>
-      <input className="input w-full" {...input} />
+      {input.type === "password" ? <PasswordInput {...input} /> : <input className="input w-full" {...input} />}
       {hint && <span className="block text-xs text-slate-500">{hint}</span>}
     </label>
   );

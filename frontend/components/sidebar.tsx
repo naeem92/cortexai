@@ -17,7 +17,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { api, auth, parseUser, type Health } from "@/lib/api";
+import { api, auth, parseUser, USER_EVENT, type Health } from "@/lib/api";
 import { SIDEBAR_COOKIE, shortModelName } from "@/lib/sidebar";
 
 const NAV = [
@@ -30,11 +30,10 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: Settings, admin: true },
 ];
 
-// The signed-in user (from the cookie set at sign-in; refreshed from the backend once per page load).
-const userListeners = new Set<() => void>();
+// The signed-in user, from the cookie set at sign-in; USER_EVENT fires whenever it changes.
 const subscribeUser = (fn: () => void) => {
-  userListeners.add(fn);
-  return () => userListeners.delete(fn);
+  window.addEventListener(USER_EVENT, fn);
+  return () => window.removeEventListener(USER_EVENT, fn);
 };
 
 // Desktop collapse choice, kept in a cookie so the server renders the saved state on the first paint (no flicker).
@@ -106,7 +105,6 @@ function Navigation({
       .me()
       .then((me) => {
         auth.setUser(me);
-        userListeners.forEach((fn) => fn());
       })
       .catch(() => {});
   }, []);
@@ -271,7 +269,16 @@ function Navigation({
         </StatusBox>
         {user && (
           <>
-            <div className="mx-3 flex items-center gap-3 px-3 py-1.5 text-xs" {...tipFor(user.name)}>
+            <Link
+              href="/profile"
+              onClick={close}
+              aria-current={pathname === "/profile" ? "page" : undefined}
+              aria-label={collapsed ? `Profile: ${user.name}` : undefined}
+              className={`mx-3 flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs transition-colors hover:bg-slate-900 ${
+                pathname === "/profile" ? "bg-slate-900" : ""
+              }`}
+              {...tipFor(user.name)}
+            >
               <span
                 aria-hidden="true"
                 className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-200"
@@ -282,7 +289,7 @@ function Navigation({
                 <div className="truncate text-slate-200">{user.name}</div>
                 <div className="truncate text-slate-500">{user.email}</div>
               </div>
-            </div>
+            </Link>
             <button
               type="button"
               onClick={async () => {

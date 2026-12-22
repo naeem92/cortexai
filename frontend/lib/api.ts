@@ -22,6 +22,8 @@ function writeCookie(name: string, value: string, maxAge: number) {
   document.cookie = `${name}=${value}; path=/; max-age=${maxAge}; samesite=lax${secure}`;
 }
 
+export const USER_EVENT = "cortexai-user";
+
 export const auth = {
   get: () => readCookie(SESSION_COOKIE),
   /** The raw user cookie: a stable value for useSyncExternalStore; parse it with `parseUser`. */
@@ -30,7 +32,10 @@ export const auth = {
     writeCookie(SESSION_COOKIE, token, SESSION_SECONDS);
     auth.setUser(user);
   },
-  setUser: (user: SessionUser) => writeCookie(USER_COOKIE, encodeURIComponent(JSON.stringify(user)), SESSION_SECONDS),
+  setUser: (user: SessionUser) => {
+    writeCookie(USER_COOKIE, encodeURIComponent(JSON.stringify(user)), SESSION_SECONDS);
+    window.dispatchEvent(new Event(USER_EVENT)); // lets the sidebar show the new name at once
+  },
   clear: () => {
     writeCookie(SESSION_COOKIE, "", 0);
     writeCookie(USER_COOKIE, "", 0);
@@ -259,6 +264,10 @@ export const api = {
   login: (email: string, password: string) => request<SignedIn>("/auth/login", json("POST", { email, password })),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   me: () => request<SessionUser>("/auth/me"),
+  updateMe: (name: string, email: string, current_password = "") =>
+    request<SessionUser>("/auth/me", json("PATCH", { name, email, current_password })),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ ok: boolean }>("/auth/password", json("POST", { current_password, new_password })),
 
   health: () => request<Health>("/health"),
   stats: () => request<Stats>("/stats"),
