@@ -84,7 +84,7 @@ function OwnerWhatsApp() {
       {config && (
         <>
           <div role="tablist" aria-label="WhatsApp agent" className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            <div className="inline-flex min-w-full gap-1 border-b border-slate-200 sm:min-w-0">
+            <div className="inline-flex min-w-full gap-1 border-b border-neutral-200 sm:min-w-0">
               {TABS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -94,14 +94,14 @@ function OwnerWhatsApp() {
                   className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
                     current === id
                       ? "border-brand-600 text-brand-700"
-                      : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                      : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-800"
                   }`}
                 >
                   <Icon className="size-4" />
                   {label}
                   {id === "conversations" && waiting > 0 && (
                     <span
-                      className="rounded-full bg-violet-600 px-1.5 text-[11px] leading-4 font-semibold text-white"
+                      className="rounded-full bg-neutral-800 px-1.5 text-[11px] leading-4 font-semibold text-white"
                       title={`${waiting} waiting for a person`}
                     >
                       {waiting}
@@ -129,7 +129,7 @@ function OwnerWhatsApp() {
 
 function AgentState({ config }: { config: WhatsAppConfig }) {
   const [label, tone] = !isConnected(config)
-    ? ["Not connected", "bg-slate-100 text-slate-600 ring-slate-200"]
+    ? ["Not connected", "bg-neutral-100 text-neutral-600 ring-neutral-200"]
     : !config.enabled
       ? ["Paused", "bg-amber-50 text-amber-700 ring-amber-200"]
       : config.knowledge_base_ids.length === 0

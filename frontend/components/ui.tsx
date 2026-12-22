@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { ACCEPT, api, type Doc, type DocStatus } from "@/lib/api";
 
 const STATUS: Record<DocStatus, { label: string; className: string; icon: ReactNode }> = {
-  pending: { label: "Pending", className: "bg-slate-100 text-slate-600", icon: <Clock className="size-3.5" /> },
+  pending: { label: "Pending", className: "bg-neutral-100 text-neutral-600", icon: <Clock className="size-3.5" /> },
   processing: {
     label: "Processing",
     className: "bg-amber-50 text-amber-700",
@@ -32,8 +32,8 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-balance text-slate-900 sm:text-2xl">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-pretty text-slate-500">{description}</p>}
+        <h1 className="text-xl font-semibold tracking-tight text-balance text-neutral-900 sm:text-2xl">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-sm text-pretty text-neutral-500">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -42,10 +42,10 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
-    <div className="flex animate-fade-in flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center sm:py-14">
+    <div className="flex animate-fade-in flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-white px-6 py-12 text-center sm:py-14">
       <div className="mb-3 rounded-full bg-brand-50 p-3 text-brand-600">{icon}</div>
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      {children && <div className="mt-1 max-w-sm text-sm text-slate-500">{children}</div>}
+      <h3 className="text-sm font-semibold text-neutral-900">{title}</h3>
+      {children && <div className="mt-1 max-w-sm text-sm text-neutral-500">{children}</div>}
     </div>
   );
 }
@@ -110,9 +110,9 @@ export function UploadFileButton({
           type="button"
           disabled={busy}
           onClick={() => input.current?.click()}
-          className="flex items-center gap-1.5 text-xs font-medium text-brand-600 transition-colors hover:text-brand-700 disabled:text-slate-400"
+          className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 transition-colors hover:text-emerald-800 disabled:text-neutral-400"
         >
-          {busy ? <Spinner className="size-3.5 text-brand-500" /> : <Plus className="size-3.5" />}
+          {busy ? <Spinner className="size-3.5 text-emerald-700" /> : <Plus className="size-3.5" />}
           {busy ? "Uploading…" : "Add another file"}
         </button>
       ) : (
@@ -137,7 +137,7 @@ export function UploadFileButton({
   );
 }
 
-export function Spinner({ className = "size-5 text-slate-400" }: { className?: string }) {
+export function Spinner({ className = "size-5 text-neutral-400" }: { className?: string }) {
   return <Loader2 className={`shrink-0 animate-spin ${className}`} aria-hidden />;
 }
 
@@ -200,7 +200,7 @@ export function Drawer({
   // Portal: an animated ancestor (.page fades in with a transform) would otherwise trap position: fixed.
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex animate-fade-in bg-slate-900/40 backdrop-blur-[2px] ${side === "right" ? "justify-end" : "justify-start"}`}
+      className={`fixed inset-0 z-50 flex animate-fade-in bg-neutral-900/40 backdrop-blur-[2px] ${side === "right" ? "justify-end" : "justify-start"}`}
       onClick={onClose}
     >
       <aside
@@ -212,10 +212,10 @@ export function Drawer({
         aria-modal="true"
         aria-label={typeof title === "string" ? title : undefined}
       >
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+        <header className="flex items-center justify-between gap-3 border-b border-neutral-200 px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 className="truncate font-semibold text-slate-900">{title}</h2>
-            {subtitle && <div className="truncate text-xs text-slate-500">{subtitle}</div>}
+            <h2 className="truncate font-semibold text-neutral-900">{title}</h2>
+            {subtitle && <div className="truncate text-xs text-neutral-500">{subtitle}</div>}
           </div>
           <button className="btn btn-ghost p-1.5" onClick={onClose} aria-label="Close" autoFocus>
             <X className="size-5" />
@@ -268,7 +268,7 @@ function ConfirmDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-neutral-900/40 p-4 backdrop-blur-[2px]"
       onClick={() => onClose(false)}
     >
       <div
@@ -288,10 +288,10 @@ function ConfirmDialog({
             <AlertTriangle className="size-5" />
           </div>
           <div className="min-w-0">
-            <h2 id="confirm-title" className="font-semibold text-slate-900">
+            <h2 id="confirm-title" className="font-semibold text-neutral-900">
               {title}
             </h2>
-            <div id="confirm-message" className="mt-1.5 space-y-2 text-sm text-pretty text-slate-600">
+            <div id="confirm-message" className="mt-1.5 space-y-2 text-sm text-pretty text-neutral-600">
               {message}
             </div>
           </div>
@@ -328,7 +328,7 @@ export function PasswordInput({ className = "", ...input }: Omit<React.InputHTML
         aria-label={shown ? "Hide password" : "Show password"}
         aria-pressed={shown}
         title={shown ? "Hide password" : "Show password"}
-        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-400 transition-colors hover:text-slate-700 focus-visible:text-brand-600 focus-visible:outline-none"
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-neutral-400 transition-colors hover:text-neutral-700 focus-visible:text-brand-600 focus-visible:outline-none"
       >
         {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
@@ -339,8 +339,8 @@ export function PasswordInput({ className = "", ...input }: Omit<React.InputHTML
 export function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <section className="px-4 py-5 sm:px-6">
-      <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-      {hint && <p className="mb-4 text-xs text-slate-500">{hint}</p>}
+      <h2 className="text-sm font-semibold text-neutral-900">{title}</h2>
+      {hint && <p className="mb-4 text-xs text-neutral-500">{hint}</p>}
       <div className={hint ? "space-y-5" : "mt-4 space-y-5"}>{children}</div>
     </section>
   );
@@ -349,9 +349,9 @@ export function Section({ title, hint, children }: { title: string; hint?: React
 export function Field({ label, help, children }: { label: ReactNode; help?: ReactNode; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <span className="text-sm font-medium text-neutral-700">{label}</span>
       <div className="mt-1.5">{children}</div>
-      {help && <span className="mt-1 block text-xs text-slate-500">{help}</span>}
+      {help && <span className="mt-1 block text-xs text-neutral-500">{help}</span>}
     </label>
   );
 }

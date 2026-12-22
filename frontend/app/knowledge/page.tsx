@@ -56,7 +56,7 @@ export default function KnowledgePage() {
               <Skeleton className="mt-4 h-5 w-2/3" />
               <Skeleton className="mt-2 h-3.5 w-full" />
               <Skeleton className="mt-1.5 h-3.5 w-4/5" />
-              <div className="mt-4 flex justify-between border-t border-slate-100 pt-3">
+              <div className="mt-4 flex justify-between border-t border-neutral-100 pt-3">
                 <Skeleton className="h-3 w-20" />
                 <Skeleton className="h-3 w-24" />
               </div>
@@ -132,21 +132,21 @@ function KbCard({ kb, onChange }: { kb: KnowledgeBase; onChange: () => void }) {
           </span>
         )}
       </div>
-      <h3 className="mt-4 font-semibold text-slate-900 group-hover:text-brand-700">
+      <h3 className="mt-4 font-semibold text-neutral-900 group-hover:text-brand-700">
         {/* The link covers the whole card; the upload area sits above it. */}
         <Link href={`/knowledge/${kb.id}`} className="after:absolute after:inset-0 after:rounded-xl">
           {kb.name}
         </Link>
       </h3>
-      <p className="mt-1 line-clamp-2 min-h-10 text-sm text-slate-500">{kb.description || "No description"}</p>
+      <p className="mt-1 line-clamp-2 min-h-10 text-sm text-neutral-500">{kb.description || "No description"}</p>
 
       {tracked.length > 0 && (
-        <ul className="relative z-10 mt-4 space-y-1.5 border-t border-slate-100 pt-3" aria-live="polite">
+        <ul className="relative z-10 mt-4 space-y-1.5 border-t border-neutral-100 pt-3" aria-live="polite">
           {tracked.map((t) => (
             <li key={t.key} className="flex animate-fade-in items-center gap-2 text-xs">
-              <FileText className="size-3.5 shrink-0 text-slate-400" />
+              <FileText className="size-3.5 shrink-0 text-neutral-400" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-slate-700">{t.name}</p>
+                <p className="truncate text-neutral-700">{t.name}</p>
                 {t.status === "failed" && t.error && <p className="text-rose-600">{t.error}</p>}
               </div>
               <FileStatus state={t} />
@@ -156,15 +156,15 @@ function KbCard({ kb, onChange }: { kb: KnowledgeBase; onChange: () => void }) {
       )}
 
       {empty && !indexing ? (
-        <div className={`relative z-10 flex justify-center ${tracked.length ? "mt-3" : "mt-4 border-t border-slate-100 pt-3"}`}>
+        <div className={`relative z-10 flex justify-center ${tracked.length ? "mt-3" : "mt-4 border-t border-neutral-100 pt-3"}`}>
           <UploadFileButton kbId={kb.id} onUploaded={uploaded} />
         </div>
       ) : (
         <>
-          <div className={`relative z-10 ${tracked.length ? "mt-2" : "mt-4 border-t border-slate-100 pt-3"}`}>
+          <div className={`relative z-10 ${tracked.length ? "mt-2" : "mt-4 border-t border-neutral-100 pt-3"}`}>
             <UploadFileButton kbId={kb.id} onUploaded={uploaded} variant="link" />
           </div>
-          <div className="mt-3 flex items-center gap-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+          <div className="mt-3 flex items-center gap-4 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
             <span className="flex items-center gap-1">
               <FileText className="size-3.5" />
               {kb.indexed_count}/{kb.document_count} indexed
@@ -275,7 +275,7 @@ function CreateForm({
   return (
     <form onSubmit={submit} className="card mb-6 animate-fade-in p-5">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-slate-900">New knowledge base</h2>
+        <h2 className="text-sm font-semibold text-neutral-900">New knowledge base</h2>
         <button
           type="button"
           onClick={kbId ? onDone : onCancel}
@@ -288,7 +288,7 @@ function CreateForm({
       </div>
       {error && <ErrorBanner message={error} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-medium text-slate-700">
+        <label className="text-sm font-medium text-neutral-700">
           Name
           <input
             autoFocus
@@ -301,8 +301,8 @@ function CreateForm({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className="text-sm font-medium text-slate-700">
-          Description <span className="font-normal text-slate-400">(optional)</span>
+        <label className="text-sm font-medium text-neutral-700">
+          Description <span className="font-normal text-neutral-400">(optional)</span>
           <input
             readOnly={locked}
             className="input mt-1.5"
@@ -313,8 +313,8 @@ function CreateForm({
         </label>
       </div>
 
-      <div className="mt-4 text-sm font-medium text-slate-700">
-        Documents <span className="font-normal text-slate-400">(optional)</span>
+      <div className="mt-4 text-sm font-medium text-neutral-700">
+        Documents <span className="font-normal text-neutral-400">(optional)</span>
       </div>
       <div
         onDragOver={(e) => {
@@ -329,8 +329,8 @@ function CreateForm({
           dragging
             ? "border-2 border-dashed border-brand-500 bg-brand-50"
             : files.length
-              ? "border border-slate-200 bg-white"
-              : "border-2 border-dashed border-slate-300 bg-white"
+              ? "border border-neutral-200 bg-white"
+              : "border-2 border-dashed border-neutral-300 bg-white"
         }`}
       >
         {files.length === 0 ? (
@@ -338,21 +338,21 @@ function CreateForm({
             <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()} disabled={locked}>
               <UploadCloud className="size-4" /> Upload File
             </button>
-            <p className="text-xs text-slate-500">PDF, DOCX, TXT or Markdown. You can also drop files here.</p>
+            <p className="text-xs text-neutral-500">PDF, DOCX, TXT or Markdown. You can also drop files here.</p>
           </div>
         ) : (
           <>
-            <ul className="divide-y divide-slate-100" aria-live="polite">
+            <ul className="divide-y divide-neutral-100" aria-live="polite">
               {files.map((f) => {
                 const st = progress[fileKey(f)];
                 return (
                   <li key={fileKey(f)} className="flex animate-fade-in items-center gap-2 px-3 py-2.5 text-sm">
-                    <FileText className="size-4 shrink-0 text-slate-400" />
+                    <FileText className="size-4 shrink-0 text-neutral-400" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-slate-700">{f.name}</p>
+                      <p className="truncate text-neutral-700">{f.name}</p>
                       {st?.status === "failed" && st.error && <p className="text-xs text-rose-600">{st.error}</p>}
                     </div>
-                    <span className="shrink-0 text-xs text-slate-400">{formatBytes(f.size)}</span>
+                    <span className="shrink-0 text-xs text-neutral-400">{formatBytes(f.size)}</span>
                     {st ? (
                       <FileStatus state={st} />
                     ) : (
@@ -374,7 +374,7 @@ function CreateForm({
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
-                className="flex w-full items-center gap-1.5 border-t border-slate-100 px-3 py-2 text-xs font-medium text-brand-600 transition-colors hover:bg-slate-50"
+                className="flex w-full items-center gap-1.5 border-t border-neutral-100 px-3 py-2 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50/60 hover:text-emerald-800"
               >
                 <Plus className="size-3.5" /> Add another file
               </button>
@@ -442,7 +442,7 @@ function FileStatus({ state }: { state: FileState }) {
       </span>
     );
   return (
-    <span className="flex w-24 shrink-0 items-center justify-end gap-1.5 text-xs text-slate-500">
+    <span className="flex w-24 shrink-0 items-center justify-end gap-1.5 text-xs text-neutral-500">
       <Spinner className="size-3.5 text-brand-500" />
       {state.status === "uploading" ? "Uploading…" : "Indexing…"}
     </span>

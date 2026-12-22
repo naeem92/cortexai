@@ -10,7 +10,11 @@
 const SEGMENT = 32;
 
 /** Lowercase letters and digits only; NFKD splits ligatures ("ﬁ" → "fi") and accents. */
-export const normalize = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+export const normalize = (s: string) =>
+  s
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
 
 /** Drops the "[Section › Subsection]" line the backend prepends to chunks; it is not in the PDF. */
 export const stripBreadcrumb = (passage: string) => passage.replace(/^\[[^\]\n]*\]\n/, "");

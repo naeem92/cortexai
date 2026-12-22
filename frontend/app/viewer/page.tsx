@@ -117,17 +117,17 @@ function Viewer() {
   const citedPage = Math.min(target, pages || target);
 
   return (
-    <div className="flex h-full flex-col bg-slate-100">
-      <header className="z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+    <div className="flex h-full flex-col bg-neutral-100">
+      <header className="z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-200 bg-white px-4 py-3 sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="rounded-lg bg-brand-50 p-2 text-brand-600">
             <FileText className="size-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold text-slate-900" title={doc?.filename}>
+            <h1 className="truncate text-sm font-semibold text-neutral-900" title={doc?.filename}>
               {doc?.filename ?? <Skeleton className="h-4 w-48" />}
             </h1>
-            <p className="text-xs text-slate-500">{pages ? `Page ${current} of ${pages}` : "Opening document…"}</p>
+            <p className="text-xs text-neutral-500">{pages ? `Page ${current} of ${pages}` : "Opening document…"}</p>
           </div>
         </div>
         {chunkId && pdf && <PassageStatus found={found} passageKnown={passage !== null} page={citedPage} />}
@@ -160,7 +160,7 @@ function Viewer() {
           </div>
         )}
         {doc && doc.file_type !== "pdf" && (
-          <div className="mx-auto max-w-md rounded-xl bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
+          <div className="mx-auto max-w-md rounded-xl bg-white p-6 text-center text-sm text-neutral-600 shadow-sm">
             This viewer shows PDFs.{" "}
             <a {...fileLink(doc.id, null, asUser)} className="font-medium text-brand-600 hover:underline">
               Open {doc.filename}
@@ -211,7 +211,7 @@ function PassageStatus({ found, passageKnown, page }: { found: boolean | null; p
     );
   if (found === null)
     return (
-      <span className="flex items-center gap-1.5 text-xs text-slate-500">
+      <span className="flex items-center gap-1.5 text-xs text-neutral-500">
         <Spinner className="size-3.5 text-brand-500" /> Finding the passage…
       </span>
     );

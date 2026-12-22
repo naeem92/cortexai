@@ -77,11 +77,11 @@ export function AgentTab({
           </div>
         )}
 
-        <div className="card divide-y divide-slate-100">
+        <div className="card divide-y divide-neutral-100">
           <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Reply automatically</h2>
-              <p className="text-xs text-slate-500">When off, incoming messages are ignored and nothing is sent.</p>
+              <h2 className="text-sm font-semibold text-neutral-900">Reply automatically</h2>
+              <p className="text-xs text-neutral-500">When off, incoming messages are ignored and nothing is sent.</p>
             </div>
             <Switch checked={form.enabled} onChange={(v) => set("enabled", v)} label="Reply automatically" />
           </div>
@@ -102,13 +102,13 @@ export function AgentTab({
                     <label
                       key={kb.id}
                       className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition ${
-                        on ? "border-brand-300 bg-brand-50/60 ring-1 ring-brand-200" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                        on ? "border-brand-300 bg-brand-50/60 ring-1 ring-brand-200" : "border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50"
                       }`}
                     >
                       <input type="checkbox" checked={on} onChange={() => toggleKb(kb.id)} className="mt-0.5 size-4 accent-brand-600" />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-slate-800">{kb.name}</span>
-                        <span className="block text-xs text-slate-500">
+                        <span className="block truncate text-sm font-medium text-neutral-800">{kb.name}</span>
+                        <span className="block text-xs text-neutral-500">
                           {kb.indexed_count} of {kb.document_count} document{kb.document_count === 1 ? "" : "s"} indexed
                         </span>
                       </span>
@@ -159,9 +159,9 @@ export function AgentTab({
                 onChange={(e) => set("handover_on_not_found", e.target.checked)}
                 className="mt-0.5 size-4 accent-brand-600"
               />
-              <span className="text-sm text-slate-700">
+              <span className="text-sm text-neutral-700">
                 Hand over after two unanswered questions in a row
-                <span className="block text-xs text-slate-500">When the documents don&apos;t contain the answer twice running.</span>
+                <span className="block text-xs text-neutral-500">When the documents don&apos;t contain the answer twice running.</span>
               </span>
             </label>
           </Section>
@@ -182,14 +182,14 @@ export function AgentTab({
 
       <aside className="lg:col-span-2">
         <div className="card sticky top-6 overflow-hidden">
-          <div className="border-b border-slate-100 px-5 py-3 text-sm font-semibold text-slate-900">Preview</div>
+          <div className="border-b border-neutral-100 px-5 py-3 text-sm font-semibold text-neutral-900">Preview</div>
           <div className="space-y-2 bg-[#efeae2] p-4 text-sm">
             <PreviewBubble mine={false} text="Hi" />
             <PreviewBubble mine text={form.welcome_message.replace("{name}", form.agent_name || "Assistant")} />
             {firstKeyword && <PreviewBubble mine={false} text={`Talk to a ${firstKeyword}`} />}
             <PreviewBubble mine text={form.handover_message} />
           </div>
-          <div className="px-5 py-3 text-xs text-slate-500">
+          <div className="px-5 py-3 text-xs text-neutral-500">
             Try real questions in the{" "}
             <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => goTo("test")}>
               Test tab
@@ -221,7 +221,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 ${
-        checked ? "bg-emerald-500" : "bg-slate-300"
+        checked ? "bg-emerald-500" : "bg-neutral-300"
       }`}
     >
       <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5.5" : "translate-x-0.5"}`} />

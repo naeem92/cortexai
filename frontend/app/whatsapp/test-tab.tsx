@@ -44,7 +44,7 @@ export function TestTab({ config, goTo }: { config: WhatsAppConfig; goTo: GoTo }
   return (
     <div className="grid gap-6 lg:grid-cols-5">
       <div className="card flex h-[calc(100dvh-15rem)] min-h-[28rem] flex-col overflow-hidden lg:col-span-3">
-        <header className="flex items-center gap-3 border-b border-slate-100 bg-emerald-700 px-4 py-3 text-white">
+        <header className="flex items-center gap-3 border-b border-neutral-100 bg-emerald-700 px-4 py-3 text-white">
           <span className="flex size-9 items-center justify-center rounded-full bg-white/15">
             <FlaskConical className="size-4" />
           </span>
@@ -87,7 +87,7 @@ export function TestTab({ config, goTo }: { config: WhatsAppConfig; goTo: GoTo }
             </div>
           )}
           {handedOver && !busy && (
-            <p className="mx-auto max-w-sm rounded-lg bg-violet-50 px-3 py-2 text-center text-xs text-violet-800">
+            <p className="mx-auto max-w-sm rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-800">
               On WhatsApp the AI would now stay quiet for this contact until your team hands the chat back. The test keeps answering.
             </p>
           )}
@@ -95,7 +95,7 @@ export function TestTab({ config, goTo }: { config: WhatsAppConfig; goTo: GoTo }
         </div>
 
         <form
-          className="flex items-end gap-2 border-t border-slate-100 bg-white p-3"
+          className="flex items-end gap-2 border-t border-neutral-100 bg-white p-3"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             send(text);
@@ -129,7 +129,7 @@ export function TestTab({ config, goTo }: { config: WhatsAppConfig; goTo: GoTo }
           </div>
         )}
         <section className="card p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Try these</h2>
+          <h2 className="text-sm font-semibold text-neutral-900">Try these</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             {SAMPLES.map((s) => (
               <button key={s} className="btn btn-secondary text-xs" onClick={() => send(s)} disabled={busy}>
@@ -137,7 +137,7 @@ export function TestTab({ config, goTo }: { config: WhatsAppConfig; goTo: GoTo }
               </button>
             ))}
           </div>
-          <p className="mt-4 text-xs text-slate-500">
+          <p className="mt-4 text-xs text-neutral-500">
             Each reply is labelled when it isn&apos;t a normal answer: welcome, not found, handed to a human, or busy. Sources open the
             document at the cited page.
           </p>

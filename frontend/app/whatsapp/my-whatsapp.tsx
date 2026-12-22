@@ -119,12 +119,12 @@ export function MyWhatsApp() {
         <div className="space-y-6">
           <section className="card p-5">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-slate-900">Connection</h2>
+              <h2 className="text-sm font-semibold text-neutral-900">Connection</h2>
               {conn ? <StatusPill conn={conn} /> : <Skeleton className="h-6 w-24 rounded-full" />}
             </div>
             {conn && connected && (
-              <p className="mt-2 text-xs text-slate-500">
-                Key ending in <span className="font-mono text-slate-700">…{conn.key_hint}</span>
+              <p className="mt-2 text-xs text-neutral-500">
+                Key ending in <span className="font-mono text-neutral-700">…{conn.key_hint}</span>
                 {conn.last_poll_at ? ` · checked ${timeAgo(conn.last_poll_at)}` : " · waiting for the first check"}
               </p>
             )}
@@ -136,7 +136,7 @@ export function MyWhatsApp() {
 
             <form onSubmit={connect} noValidate className="mt-4 space-y-3">
               <label className="block">
-                <span className="text-sm font-medium text-slate-700">{connected ? "New Agent API Key" : "Agent API Key"}</span>
+                <span className="text-sm font-medium text-neutral-700">{connected ? "New Agent API Key" : "Agent API Key"}</span>
                 <div className="mt-1.5">
                   <PasswordInput
                     value={key}
@@ -159,14 +159,14 @@ export function MyWhatsApp() {
                   </button>
                 )}
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-neutral-500">
                 The key is checked with WhatsApp, then stored encrypted. It is never shown again.
               </p>
             </form>
           </section>
 
-          <section className="card p-5 text-sm text-slate-600">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <section className="card p-5 text-sm text-neutral-600">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
               <KeyRound className="size-4 text-brand-600" />
               Where to find your key
             </h2>
@@ -175,12 +175,12 @@ export function MyWhatsApp() {
               <li>Open the agent&apos;s chat, then Chat info › API key.</li>
               <li>Copy the key and paste it above.</li>
             </ol>
-            <p className="mt-3 text-xs text-slate-500">
+            <p className="mt-3 text-xs text-neutral-500">
               WhatsApp agents only chat with the person who created them, so this is your private assistant. New messages are
               picked up about every 30 seconds.
             </p>
             {kbs && (
-              <p className="mt-3 text-xs text-slate-500">
+              <p className="mt-3 text-xs text-neutral-500">
                 {indexed > 0 ? (
                   `Your agent searches all ${kbs.length} of your knowledge bases (${indexed} indexed documents). New uploads are included once indexed.`
                 ) : (
@@ -206,7 +206,7 @@ export function MyWhatsApp() {
 function StatusPill({ conn }: { conn: AgentConnection }) {
   const look = {
     connected: { label: "Connected", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200", icon: CheckCircle2 },
-    disconnected: { label: "Disconnected", tone: "bg-slate-100 text-slate-600 ring-slate-200", icon: Unplug },
+    disconnected: { label: "Disconnected", tone: "bg-neutral-100 text-neutral-600 ring-neutral-200", icon: Unplug },
     error: { label: "Error", tone: "bg-rose-50 text-rose-700 ring-rose-200", icon: XCircle },
   }[conn.status];
   const Icon = look.icon;
@@ -248,29 +248,29 @@ function Chats({ convs }: { convs: WaConversation[] | null }) {
   return (
     <section className="card flex min-h-[28rem] flex-col overflow-hidden md:flex-row">
       {convs.length > 1 && (
-        <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto border-b border-slate-100 md:max-h-none md:w-56 md:border-r md:border-b-0">
+        <ul className="max-h-48 divide-y divide-neutral-100 overflow-y-auto border-b border-neutral-100 md:max-h-none md:w-56 md:border-r md:border-b-0">
           {convs.map((c) => (
             <li key={c.id}>
               <button
                 onClick={() => setSelected(c.id)}
                 aria-current={c.id === open ? "true" : undefined}
-                className={`w-full px-4 py-3 text-left transition-colors ${c.id === open ? "bg-brand-50" : "hover:bg-slate-50"}`}
+                className={`w-full px-4 py-3 text-left transition-colors ${c.id === open ? "bg-brand-50" : "hover:bg-neutral-50"}`}
               >
-                <span className="block truncate text-sm font-medium text-slate-900">{c.contact_name || "WhatsApp chat"}</span>
-                <span className="block truncate text-xs text-slate-500">{c.last_message}</span>
+                <span className="block truncate text-sm font-medium text-neutral-900">{c.contact_name || "WhatsApp chat"}</span>
+                <span className="block truncate text-xs text-neutral-500">{c.last_message}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-slate-100 px-5 py-3 text-sm font-semibold text-slate-900">
+        <header className="border-b border-neutral-100 px-5 py-3 text-sm font-semibold text-neutral-900">
           {detail?.contact_name || "WhatsApp chat"}
         </header>
         <div className="flex-1 space-y-3 overflow-y-auto bg-[#efeae2]/40 p-4 sm:p-5">
           {!detail || detail.id !== open ? (
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <Spinner className="size-4 text-slate-400" /> Loading chat…
+            <div className="flex items-center gap-2 text-sm text-neutral-500">
+              <Spinner className="size-4 text-neutral-400" /> Loading chat…
             </div>
           ) : (
             detail.messages.map((m) => (

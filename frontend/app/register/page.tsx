@@ -63,15 +63,15 @@ export default function RegisterPage() {
           {error}
         </p>
       )}
-      <p className="flex gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        <Info className="mt-px size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+      <p className="flex gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
+        <Info className="mt-px size-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
         The workspace owner can view your documents and chats.
       </p>
       <button type="submit" className="btn btn-primary w-full justify-center" disabled={saving}>
         {saving ? <Spinner className="size-4 text-white/80" /> : <UserPlus className="size-4" />}
         {saving ? "Creating account…" : "Create account"}
       </button>
-      <p className="text-center text-sm text-slate-500">
+      <p className="text-center text-sm text-neutral-500">
         Already have an account?{" "}
         <Link href="/login" className="font-medium text-brand-600 hover:text-brand-700">
           Sign in

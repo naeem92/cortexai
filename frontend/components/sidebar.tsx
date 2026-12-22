@@ -2,34 +2,36 @@
 
 import {
   BrainCircuit,
+  ChevronsUpDown,
   Database,
   LayoutDashboard,
   Library,
   LogOut,
   Menu,
   MessageCircle,
-  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  SquarePen,
   Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { api, auth, parseUser, USER_EVENT, type Health } from "@/lib/api";
-import { SIDEBAR_COOKIE, shortModelName } from "@/lib/sidebar";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { api, auth, parseUser, USER_EVENT } from "@/lib/api";
+import { useConversations } from "@/lib/conversations";
+import type { SessionUser } from "@/lib/session";
+import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/knowledge", label: "Knowledge", icon: Library },
-  { href: "/chat", label: "Chat", icon: MessagesSquare },
   { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle }, // the owner's agent page, or your own agent
   // App-wide pages: only the workspace owner sees them (the backend refuses everyone else too).
   { href: "/users", label: "Users", icon: Users, admin: true },
   { href: "/database", label: "Database", icon: Database, admin: true },
-  { href: "/settings", label: "Settings", icon: Settings, admin: true },
 ];
 
 // The signed-in user, from the cookie set at sign-in; USER_EVENT fires whenever it changes.
@@ -52,6 +54,15 @@ const collapsedStore = {
   },
 };
 
+const desktop = () => window.matchMedia("(min-width: 1024px)").matches;
+
+type Hover = {
+  onMouseEnter: (e: React.MouseEvent<HTMLElement>) => void;
+  onMouseLeave: () => void;
+  onFocus: (e: React.FocusEvent<HTMLElement>) => void;
+  onBlur: () => void;
+};
+
 export function Sidebar({ initialCollapsed, initialUser }: { initialCollapsed: boolean; initialUser: string | null }) {
   const pathname = usePathname();
   // Sign-in pages and the full-screen document viewer have no sidebar.
@@ -71,7 +82,6 @@ function Navigation({
 }) {
   const user = parseUser(useSyncExternalStore(subscribeUser, auth.userCookie, () => initialUser));
   const isAdmin = !!user?.is_admin;
-  const [health, setHealth] = useState<Health | null | "offline">(null);
   const [open, setOpen] = useState(false); // navigation drawer on small screens
   // The server snapshot is the cookie the layout read, so hydration matches the server HTML.
   const collapsed = useSyncExternalStore(collapsedStore.subscribe, collapsedStore.get, () => initialCollapsed);
@@ -81,16 +91,16 @@ function Navigation({
   // Rendered outside the sidebar, which clips its overflow.
   const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
   const showTip = (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>, label: string) => {
-    if (!collapsed || !window.matchMedia("(min-width: 1024px)").matches) return;
+    if (!collapsed || !desktop()) return;
     const item = e.currentTarget.getBoundingClientRect();
     const side = e.currentTarget.closest("aside")!.getBoundingClientRect();
     setTip({ label, top: item.top + item.height / 2, left: side.right + 8 });
   };
   const hideTip = () => setTip(null);
-  const tipFor = (label: string) => ({
-    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => showTip(e, label),
+  const tipFor = (label: string): Hover => ({
+    onMouseEnter: (e) => showTip(e, label),
     onMouseLeave: hideTip,
-    onFocus: (e: React.FocusEvent<HTMLElement>) => showTip(e, label),
+    onFocus: (e) => showTip(e, label),
     onBlur: hideTip,
   });
   const toggleCollapsed = () => {
@@ -98,79 +108,52 @@ function Navigation({
     setAnimate(true);
     collapsedStore.set(!collapsed);
   };
+  const close = () => {
+    hideTip();
+    setOpen(false);
+  };
   // Collapsed applies from the lg breakpoint up; the phone and tablet drawer always shows labels.
-  const fade = `whitespace-nowrap transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
+  const fade = `truncate whitespace-nowrap transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
+  const item = (active: boolean) =>
+    `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
+      active ? "bg-neutral-700 text-white" : "text-neutral-300 hover:bg-neutral-700/50 hover:text-white"
+    }`;
+  const iconClass = (active: boolean) =>
+    `size-[18px] shrink-0 transition-colors ${active ? "text-white" : "text-neutral-400 group-hover:text-neutral-200"}`;
 
   useEffect(() => {
     // Picks up a changed name or owner status; an ended session answers 401 and goes to Log in.
     api
       .me()
-      .then((me) => {
-        auth.setUser(me);
-      })
+      .then((me) => auth.setUser(me))
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    const load = () =>
-      api
-        .health()
-        .then(setHealth)
-        .catch(() => setHealth("offline"));
-    load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
-  }, []);
-
-  const ready = health && health !== "offline" && health.chat_model_ready && health.embed_model_ready;
-  const statusText =
-    health === null
-      ? "Checking…"
-      : health === "offline"
-        ? "Backend offline"
-        : !health.runtime.reachable
-          ? health.provider === "gemini"
-            ? "Gemini not connected"
-            : "Ollama not running"
-          : ready
-            ? health.provider === "gemini"
-              ? "Gemini ready"
-              : "Local models ready"
-            : "Models missing";
-
-  const brand = (textClass = "") => (
-    <div className="flex items-center gap-2.5">
-      <div className="shrink-0 rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 p-1.5 text-white shadow-lg shadow-brand-500/20">
+  const brand = (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <div className="shrink-0 rounded-lg bg-white/10 p-1.5 text-white ring-1 ring-white/10">
         <BrainCircuit className="size-5" />
       </div>
-      <div className={textClass}>
-        <div className="text-sm font-semibold tracking-tight text-white">CortexAI</div>
-        <div className="text-[11px] text-slate-500">Private knowledge assistant</div>
-      </div>
+      <span className="text-[15px] font-semibold tracking-tight text-white">CortexAI</span>
     </div>
   );
-  const close = () => setOpen(false);
 
   return (
     <>
       {/* Phones and tablets: a top bar; the navigation slides in from the left */}
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 bg-slate-950 px-3 lg:hidden">
+      <div className="sidebar-neutral flex h-14 shrink-0 items-center gap-3 border-b border-neutral-700 bg-neutral-800 px-3 lg:hidden">
         <button
-          className="rounded-lg p-2 text-slate-300 transition hover:bg-slate-800 hover:text-white"
+          className="rounded-lg p-2 text-neutral-300 transition hover:bg-neutral-700 hover:text-white"
           onClick={() => setOpen(true)}
           aria-label="Open menu"
           aria-expanded={open}
         >
           <Menu className="size-5" />
         </button>
-        {brand()}
-        <span
-          className={`ml-auto size-2 rounded-full ${ready ? "bg-emerald-400" : health === null ? "animate-pulse bg-slate-500" : "bg-amber-400"}`}
-          title={statusText}
-        />
+        {brand}
       </div>
       <div
-        className={`fixed inset-0 z-40 bg-slate-950/50 transition-opacity duration-300 lg:hidden ${
+        className={`fixed inset-0 z-40 bg-neutral-900/50 transition-opacity duration-300 lg:hidden ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
         onClick={close}
@@ -178,142 +161,88 @@ function Navigation({
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-x-hidden border-r border-slate-800 bg-slate-950 text-slate-300 transition-[translate,visibility] duration-300 ease-out lg:visible lg:static lg:z-auto lg:translate-x-0 ${
+        className={`sidebar-neutral fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] shrink-0 flex-col overflow-x-hidden border-r border-neutral-700/80 bg-neutral-800 text-neutral-300 transition-[translate,visibility] duration-300 ease-out lg:visible lg:static lg:z-auto lg:max-w-none lg:translate-x-0 ${
           open ? "visible translate-x-0" : "invisible -translate-x-full"
         } ${collapsed ? "lg:w-16" : "lg:w-64"} ${animate ? "lg:transition-[width] lg:duration-200" : "lg:transition-none"}`}
         onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          hideTip();
-          close();
+          if (e.key === "Escape" && !(e.target as HTMLElement).closest("[role='menu']")) close();
         }}
       >
-        <div className={`flex items-center justify-between gap-2 px-4 py-5 ${collapsed ? "lg:flex-col lg:gap-3" : ""}`}>
-          {brand(`whitespace-nowrap ${collapsed ? "lg:hidden" : ""}`)}
+        <div className={`flex h-14 shrink-0 items-center justify-between gap-2 px-3 ${collapsed ? "lg:justify-center" : ""}`}>
+          <Link href="/dashboard" onClick={close} className={`rounded-lg px-1 py-1 ${collapsed ? "lg:hidden" : ""}`}>
+            {brand}
+          </Link>
           <button
             type="button"
             onClick={toggleCollapsed}
             {...tipFor("Expand sidebar")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
-            className="hidden shrink-0 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none lg:flex"
+            className="hidden shrink-0 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:outline-none lg:flex"
           >
-            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            {collapsed ? <PanelLeftOpen className="size-[18px]" /> : <PanelLeftClose className="size-[18px]" />}
           </button>
           <button
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white lg:hidden"
+            className="rounded-lg p-2 text-neutral-400 transition hover:bg-neutral-700 hover:text-white lg:hidden"
             onClick={close}
             aria-label="Close menu"
           >
             <X className="size-5" />
           </button>
         </div>
-        <nav className="flex-1 space-y-0.5 px-3 py-2">
-          {NAV.filter((item) => !item.admin || isAdmin).map(({ href, label, icon: Icon }) => {
+
+        <nav aria-label="Main" className="space-y-0.5 px-2 pb-2">
+          {user && (
+            <Link href="/chat" onClick={close} {...tipFor("New chat")} className={item(false)}>
+              <SquarePen className={iconClass(false)} />
+              <span className={fade}>New chat</span>
+            </Link>
+          )}
+          {NAV.filter((n) => !n.admin || isAdmin).map(({ href, label, icon: Icon }) => {
             const active = pathname === href || pathname.startsWith(`${href}/`);
             return (
               <Link
                 key={href}
                 href={href}
-                onClick={() => {
-                  hideTip();
-                  close();
-                }}
+                onClick={close}
                 {...tipFor(label)}
                 aria-current={active ? "page" : undefined}
-                className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
-                  active ? "bg-slate-800/80 text-white" : "hover:bg-slate-900 hover:text-white"
-                }`}
+                className={item(active)}
               >
-                {active && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-brand-500" />}
-                <Icon
-                  className={`size-4 shrink-0 transition-colors ${active ? "text-brand-400" : "text-slate-500 group-hover:text-slate-300"}`}
-                />
+                <Icon className={iconClass(active)} />
                 <span className={fade}>{label}</span>
               </Link>
             );
           })}
         </nav>
-        {/* Collapsed desktop: the model status shrinks to its dot and a short model name */}
-        <StatusBox
-          link={isAdmin}
-          onClick={hideTip}
-          {...tipFor(health && health !== "offline" ? `${statusText} · ${health.chat_model}` : statusText)}
-          className={`mx-3 mb-1 hidden flex-col items-center gap-1.5 rounded-lg py-2.5 transition-colors ${isAdmin ? "hover:bg-slate-900" : ""} ${collapsed ? "lg:flex" : ""}`}
+
+        {/* Takes the free height and scrolls; hidden (but still filling the space) when collapsed to icons */}
+        <div
+          className={`flex min-h-0 flex-1 flex-col transition-opacity duration-200 ${collapsed ? "lg:invisible lg:opacity-0" : ""}`}
         >
-          <span
-            className={`size-2 rounded-full ${ready ? "bg-emerald-400" : health === null ? "animate-pulse bg-slate-500" : "bg-amber-400"}`}
-          />
-          {health && health !== "offline" && (
-            <span className="line-clamp-2 w-full px-0.5 text-center text-[10px] leading-tight break-words text-slate-500">
-              {shortModelName(health.chat_model)}
-            </span>
+          {user && (
+            <Suspense fallback={null}>
+              <Recents onPick={close} />
+            </Suspense>
           )}
-          <span className="sr-only">{statusText}</span>
-        </StatusBox>
-        <StatusBox
-          link={isAdmin}
-          onClick={close}
-          className={`m-3 rounded-lg border border-slate-800 px-3 py-2.5 text-xs whitespace-nowrap transition-colors ${
-            isAdmin ? "hover:border-slate-700 hover:bg-slate-900" : ""
-          } ${collapsed ? "lg:hidden" : ""}`}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className={`size-2 rounded-full ${ready ? "bg-emerald-400" : health === null ? "animate-pulse bg-slate-500" : "bg-amber-400"}`}
-            />
-            <span className="text-slate-200">{statusText}</span>
-          </div>
-          {health === null ? (
-            <div className="skeleton mt-1.5 ml-4 h-3 w-28 bg-slate-800" />
-          ) : (
-            health !== "offline" && <div className="mt-1 truncate pl-4 text-slate-500">{health.chat_model}</div>
-          )}
-        </StatusBox>
+        </div>
+
         {user && (
-          <>
-            <Link
-              href="/profile"
-              onClick={close}
-              aria-current={pathname === "/profile" ? "page" : undefined}
-              aria-label={collapsed ? `Profile: ${user.name}` : undefined}
-              className={`mx-3 flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs transition-colors hover:bg-slate-900 ${
-                pathname === "/profile" ? "bg-slate-900" : ""
-              }`}
-              {...tipFor(user.name)}
-            >
-              <span
-                aria-hidden="true"
-                className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-200"
-              >
-                {user.name.trim().charAt(0).toUpperCase() || "?"}
-              </span>
-              <div className={`min-w-0 ${fade}`}>
-                <div className="truncate text-slate-200">{user.name}</div>
-                <div className="truncate text-slate-500">{user.email}</div>
-              </div>
-            </Link>
-            <button
-              type="button"
-              onClick={async () => {
-                await api.logout().catch(() => {}); // ends the session on the server; sign out locally regardless
-                auth.clear();
-                // a full page load, so nothing from the signed-in session stays in memory
-                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                window.location.assign("/login");
-              }}
-              {...tipFor("Sign out")}
-              className="mx-3 mb-3 flex items-center gap-3 rounded-lg px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-slate-900 hover:text-white"
-            >
-              <LogOut className="size-4 shrink-0" />
-              <span className={fade}>Sign out</span>
-            </button>
-          </>
+          <AccountMenu
+            user={user}
+            collapsed={collapsed}
+            active={pathname === "/settings"}
+            pathname={pathname}
+            onNavigate={close}
+            hover={tipFor("Account")}
+            fade={fade}
+          />
         )}
       </aside>
       {tip && (
         <div
           role="tooltip"
-          className="pointer-events-none fixed z-50 -translate-y-1/2 animate-fade-in rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white shadow-xl shadow-slate-950/40"
+          className="pointer-events-none fixed z-50 -translate-y-1/2 animate-fade-in rounded-lg border border-neutral-600 bg-neutral-700 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white shadow-xl shadow-neutral-950/40"
           style={{ top: tip.top, left: tip.left }}
         >
           {tip.label}
@@ -323,30 +252,206 @@ function Navigation({
   );
 }
 
-/** The model status box: a link to Settings for the owner, plain for everyone else (Settings is owner-only). */
-function StatusBox({
-  link,
-  className,
-  onClick,
-  children,
-  ...hover
+/** The signed-in user's saved chats, newest first, titled by their first question. */
+function Recents({ onPick }: { onPick: () => void }) {
+  const conversations = useConversations();
+  const pathname = usePathname();
+  const chatId = useSearchParams().get("c");
+  const activeId = pathname === "/chat" ? chatId : null;
+  return (
+    <section aria-labelledby="recents-heading" className="flex min-h-0 flex-1 flex-col whitespace-nowrap">
+      <h2 id="recents-heading" className="px-5 pt-4 pb-1.5 text-xs font-medium text-neutral-400">
+        Recents
+      </h2>
+      <nav aria-label="Recent chats" className="scrollbar-dark min-h-0 flex-1 space-y-px overflow-y-auto px-2 pb-2">
+        {conversations === null ? (
+          <div role="status" aria-label="Loading chats" className="space-y-3 px-3 py-2">
+            {[80, 65, 90, 55, 75].map((w) => (
+              <div key={w} className="skeleton h-3.5 bg-neutral-700" style={{ width: `${w}%` }} />
+            ))}
+          </div>
+        ) : conversations.length === 0 ? (
+          <p className="px-3 py-1.5 text-xs whitespace-normal text-neutral-400">Your chats will appear here.</p>
+        ) : (
+          conversations.map((c) => (
+            <Link
+              key={c.id}
+              href={`/chat?c=${c.id}`}
+              onClick={onPick}
+              title={c.title}
+              aria-current={c.id === activeId ? "page" : undefined}
+              className={`block truncate rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
+                c.id === activeId ? "bg-neutral-700 text-white" : "text-neutral-300 hover:bg-neutral-700/50 hover:text-white"
+              }`}
+            >
+              {c.title}
+            </Link>
+          ))
+        )}
+      </nav>
+    </section>
+  );
+}
+
+/** The account button at the bottom of the sidebar, with its Settings / Sign out menu. */
+function AccountMenu({
+  user,
+  collapsed,
+  active,
+  pathname,
+  onNavigate,
+  hover,
+  fade,
 }: {
-  link: boolean;
-  className: string;
-  onClick: () => void;
-  children: ReactNode;
-  onMouseEnter?: React.MouseEventHandler<HTMLElement>;
-  onMouseLeave?: () => void;
-  onFocus?: React.FocusEventHandler<HTMLElement>;
-  onBlur?: () => void;
+  user: SessionUser;
+  collapsed: boolean;
+  active: boolean;
+  pathname: string;
+  onNavigate: () => void;
+  hover: Hover;
+  fade: string;
 }) {
-  return link ? (
-    <Link href="/settings" onClick={onClick} className={className} {...hover}>
-      {children}
-    </Link>
-  ) : (
-    <div className={className} onMouseEnter={hover.onMouseEnter} onMouseLeave={hover.onMouseLeave}>
-      {children}
+  // Rendered into <body> with fixed coordinates: inside the sidebar it would be clipped (the sidebar hides its
+  // overflow and is only 64px wide collapsed), and focusing it would scroll the sidebar sideways.
+  const [menu, setMenu] = useState<{ left: number; bottom: number; width: number } | null>(null);
+  const [menuPath, setMenuPath] = useState(pathname);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const initial = user.name.trim().charAt(0).toUpperCase() || "?";
+  const avatar = (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-600 text-xs font-semibold text-neutral-100"
+    >
+      {initial}
+    </span>
+  );
+
+  if (menuPath !== pathname) {
+    // navigated (e.g. Back): close the menu
+    setMenuPath(pathname);
+    setMenu(null);
+  }
+
+  const items = () => [...(menuRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? [])];
+  const hide = (focusButton = false) => {
+    setMenu(null);
+    if (focusButton) buttonRef.current?.focus();
+  };
+  const toggle = () => {
+    if (menu) return hide();
+    const r = buttonRef.current!.getBoundingClientRect();
+    const beside = collapsed && desktop(); // a 64px sidebar: open to the right of the avatar
+    setMenu(
+      beside
+        ? {
+            left: buttonRef.current!.closest("aside")!.getBoundingClientRect().right + 8,
+            bottom: window.innerHeight - r.bottom,
+            width: 256,
+          }
+        : { left: r.left, bottom: window.innerHeight - r.top + 6, width: Math.max(r.width, 224) },
+    );
+  };
+
+  useEffect(() => {
+    if (!menu) return;
+    menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+    const outside = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) setMenu(null);
+    };
+    const away = () => setMenu(null);
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("resize", away);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("resize", away);
+    };
+  }, [menu]);
+
+  return (
+    <div className="shrink-0 border-t border-neutral-700/80 p-2">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        {...(menu ? {} : hover)}
+        aria-haspopup="menu"
+        aria-expanded={!!menu}
+        aria-controls={menu ? "account-menu" : undefined}
+        aria-label={`Account: ${user.name}`}
+        className={`group flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-150 ${
+          menu || active ? "bg-neutral-700" : "hover:bg-neutral-700/50"
+        }`}
+      >
+        {avatar}
+        <span className={`min-w-0 flex-1 ${fade}`}>
+          <span className="block truncate text-sm font-medium text-neutral-100">{user.name}</span>
+          <span className="block truncate text-xs text-neutral-400">{user.is_admin ? "Owner" : user.email}</span>
+        </span>
+        <ChevronsUpDown className={`size-4 shrink-0 text-neutral-400 group-hover:text-neutral-300 ${collapsed ? "lg:hidden" : ""}`} />
+      </button>
+
+      {menu &&
+        createPortal(
+          <div
+            ref={menuRef}
+            id="account-menu"
+            role="menu"
+            aria-label="Account"
+            style={{ left: menu.left, bottom: menu.bottom, width: menu.width }}
+            className="sidebar-neutral fixed z-[60] animate-fade-in rounded-xl border border-neutral-700/80 bg-neutral-800 p-1.5 text-sm text-neutral-200 shadow-2xl shadow-black/50"
+            onKeyDown={(e) => {
+              const list = items();
+              const at = list.indexOf(document.activeElement as HTMLElement);
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                hide(true);
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                list[(at + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus();
+              } else if (e.key === "Tab") {
+                hide();
+              }
+            }}
+          >
+            <div className="flex items-center gap-3 px-2.5 py-2">
+              {avatar}
+              <div className="min-w-0">
+                <div className="truncate font-medium text-white">{user.name}</div>
+                <div className="truncate text-xs text-neutral-400">{user.email}</div>
+              </div>
+            </div>
+            <div className="my-1 h-px bg-neutral-700" role="separator" />
+            <Link
+              href="/settings"
+              role="menuitem"
+              onClick={() => {
+                hide();
+                onNavigate();
+              }}
+              className="flex items-center gap-3 rounded-lg px-2.5 py-2 transition-colors outline-none hover:bg-neutral-700 focus-visible:bg-neutral-700"
+            >
+              <Settings className="size-4 text-neutral-400" /> Settings
+            </Link>
+            <div className="my-1 h-px bg-neutral-700" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={async () => {
+                await api.logout().catch(() => {}); // ends the session on the server; sign out locally regardless
+                auth.clear();
+                // a full page load, so nothing from the signed-in session stays in memory
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                window.location.assign("/login");
+              }}
+              className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors outline-none hover:bg-neutral-700 focus-visible:bg-neutral-700"
+            >
+              <LogOut className="size-4 text-neutral-400" /> Sign out
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

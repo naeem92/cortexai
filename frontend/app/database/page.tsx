@@ -69,7 +69,7 @@ export default function DatabasePage() {
         description="Read-only view of the app's database tables."
         actions={
           <>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-600">
               <Lock className="size-3" /> Read-only
             </span>
             <button className="btn btn-secondary" onClick={refresh} disabled={loading}>
@@ -99,12 +99,12 @@ export default function DatabasePage() {
               onClick={() => selectTable(t.name)}
               aria-current={t.name === selected ? "true" : undefined}
               className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                t.name === selected ? "bg-brand-50 font-medium text-brand-700" : "text-slate-700 hover:bg-slate-50"
+                t.name === selected ? "bg-brand-50 font-medium text-brand-700" : "text-neutral-700 hover:bg-neutral-50"
               }`}
             >
               <Table2 className="size-4 shrink-0 opacity-60" />
               <span className="flex-1 truncate font-mono text-[13px]">{t.name}</span>
-              <span className="text-xs text-slate-400 tabular-nums">{t.row_count.toLocaleString()}</span>
+              <span className="text-xs text-neutral-400 tabular-nums">{t.row_count.toLocaleString()}</span>
             </button>
           ))}
         </nav>
@@ -116,15 +116,15 @@ export default function DatabasePage() {
               <RowsSkeleton />
             ) : (
               <div className="flex justify-center py-20">
-                <Database className="size-6 text-slate-300" />
+                <Database className="size-6 text-neutral-300" />
               </div>
             )
           ) : (
             <>
-              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 sm:px-5">
                 <div>
-                  <h2 className="font-mono text-sm font-semibold text-slate-900">{page.name}</h2>
-                  <p className="text-xs text-slate-500">
+                  <h2 className="font-mono text-sm font-semibold text-neutral-900">{page.name}</h2>
+                  <p className="text-xs text-neutral-500">
                     {page.columns.length} columns · {page.total.toLocaleString()} rows · click a row to see every field
                   </p>
                 </div>
@@ -137,20 +137,20 @@ export default function DatabasePage() {
                 />
               </header>
               {page.rows.length === 0 ? (
-                <p className="px-5 py-12 text-center text-sm text-slate-500">This table is empty.</p>
+                <p className="px-5 py-12 text-center text-sm text-neutral-500">This table is empty.</p>
               ) : (
                 <div className={`max-h-[70vh] animate-fade-in overflow-auto transition-opacity ${loading ? "opacity-50" : ""}`}>
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                    <thead className="sticky top-0 bg-neutral-50 text-neutral-500">
                       <tr>
                         {page.columns.map((c) => (
-                          <th key={c} className="border-b border-slate-200 px-3 py-2 font-mono font-medium whitespace-nowrap">
+                          <th key={c} className="border-b border-neutral-200 px-3 py-2 font-mono font-medium whitespace-nowrap">
                             {c}
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-neutral-100">
                       {page.rows.map((row, i) => (
                         <tr
                           key={i}
@@ -163,7 +163,7 @@ export default function DatabasePage() {
                             <td
                               key={c}
                               className={`max-w-64 truncate px-3 py-2 font-mono ${
-                                row[c] === null ? "text-slate-300 italic" : "text-slate-700"
+                                row[c] === null ? "text-neutral-300 italic" : "text-neutral-700"
                               }`}
                             >
                               {show(row[c])}
@@ -199,7 +199,7 @@ function Pager({
   onNext: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 text-xs text-slate-500">
+    <div className="flex items-center gap-2 text-xs text-neutral-500">
       <span className="tabular-nums">
         {total === 0 ? "0" : `${offset + 1}–${offset + shown}`} of {total.toLocaleString()}
       </span>
@@ -231,13 +231,13 @@ function RecordDrawer({
 }) {
   return (
     <Drawer open onClose={onClose} title="Record" subtitle={<span className="font-mono">{table}</span>}>
-      <dl className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+      <dl className="flex-1 divide-y divide-neutral-100 overflow-y-auto">
         {columns.map((c) => (
           <div key={c} className="grid gap-1 px-5 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4 sm:px-6">
-            <dt className="font-mono text-xs font-medium text-slate-500">{c}</dt>
+            <dt className="font-mono text-xs font-medium text-neutral-500">{c}</dt>
             <dd
               className={`font-mono text-xs break-words whitespace-pre-wrap ${
-                record[c] === null ? "text-slate-300 italic" : "text-slate-800"
+                record[c] === null ? "text-neutral-300 italic" : "text-neutral-800"
               }`}
             >
               {show(record[c])}
@@ -252,14 +252,14 @@ function RecordDrawer({
 function RowsSkeleton() {
   return (
     <Loading label="Loading rows">
-      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+      <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-3.5">
         <div className="space-y-1.5">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-3 w-56" />
         </div>
         <Skeleton className="h-8 w-28 rounded-lg" />
       </div>
-      <div className="space-y-0 divide-y divide-slate-100">
+      <div className="space-y-0 divide-y divide-neutral-100">
         {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
           <div key={i} className="flex gap-4 px-3 py-2.5">
             <Skeleton className="h-3.5 w-24" />
