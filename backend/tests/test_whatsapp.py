@@ -270,12 +270,20 @@ def test_old_databases_get_the_new_columns(tmp_path):
         conn.execute(text("CREATE TABLE conversations (id VARCHAR(32) PRIMARY KEY, title VARCHAR(200))"))
         conn.execute(text("INSERT INTO conversations (id, title) VALUES ('c1', 'old chat')"))
         conn.execute(text("CREATE TABLE messages (id VARCHAR(32) PRIMARY KEY, content TEXT)"))
+        conn.execute(text("CREATE TABLE knowledge_bases (id VARCHAR(32) PRIMARY KEY, name VARCHAR(120))"))
+        conn.execute(text("INSERT INTO knowledge_bases (id, name) VALUES ('k1', 'old kb')"))
+        conn.execute(text("CREATE TABLE users (id VARCHAR(32) PRIMARY KEY, email VARCHAR(255))"))
+        conn.execute(text("INSERT INTO users (id, email) VALUES ('u1', 'early@example.com')"))
         _add_new_columns(conn)
         _add_new_columns(conn)  # runs on every start: must be a no-op the second time
         cols = {c["name"] for c in inspect(conn).get_columns("conversations")}
         assert {"channel", "wa_id", "contact_name", "status"} <= cols
         assert conn.execute(text("SELECT channel, status FROM conversations")).one() == ("web", "ai")
         assert {"kind", "wa_message_id", "response_ms", "status"} <= {c["name"] for c in inspect(conn).get_columns("messages")}
+        # rows from before accounts keep no owner until make_owner gives them to the owner
+        assert conn.execute(text("SELECT user_id FROM knowledge_bases")).one() == (None,)
+        assert conn.execute(text("SELECT user_id FROM conversations")).one() == (None,)
+        assert conn.execute(text("SELECT is_owner FROM users")).one() == (0,)  # nobody becomes owner by migration
 
 
 def test_scheduled_poll_needs_the_secret(client, platform, monkeypatch):

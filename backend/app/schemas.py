@@ -133,3 +133,14 @@ class WaTestIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: List[WaTestTurn] = Field(default_factory=list, max_length=20)
     last_kind: Optional[str] = None
+
+
+class RegisterIn(BaseModel):
+    name: str = Field(max_length=120)
+    email: str = Field(max_length=255)
+    password: str = Field(max_length=200)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=255)
+    password: str = Field(max_length=200)

@@ -5,8 +5,8 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
-from app.api import chat, database, documents, knowledge, system, whatsapp
-from app.auth import require_password
+from app.api import auth, chat, database, documents, knowledge, system, whatsapp
+from app.auth import current_user, require_admin
 from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.models import DocStatus, Document
@@ -17,7 +17,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 # Columns added after the first release: create_all only creates missing tables, not missing columns.
 NEW_COLUMNS = {
+    "users": {"is_owner": "BOOLEAN NOT NULL DEFAULT FALSE"},
+    "knowledge_bases": {"user_id": "VARCHAR(32) REFERENCES users(id) ON DELETE CASCADE"},
     "conversations": {
+        "user_id": "VARCHAR(32) REFERENCES users(id) ON DELETE CASCADE",
         "channel": "VARCHAR(16) NOT NULL DEFAULT 'web'",
         "wa_id": "VARCHAR(64)",
         "contact_name": "VARCHAR(255)",
@@ -38,6 +41,8 @@ def _add_new_columns(conn) -> None:
                 conn.execute(text("CREATE UNIQUE INDEX ix_messages_wa_message_id ON messages (wa_message_id)"))
             if name == "wa_id":
                 conn.execute(text("CREATE INDEX ix_conversations_wa_id ON conversations (wa_id)"))
+            if name == "user_id":
+                conn.execute(text(f"CREATE INDEX ix_{table}_user_id ON {table} (user_id)"))
 
 
 @asynccontextmanager
@@ -83,6 +88,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for module in (system, knowledge, documents, chat, database, whatsapp):
-    app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(require_password)])
-app.include_router(whatsapp.public, prefix="/api/v1")  # the scheduled poll: checked by its own secret, not the password
+app.include_router(auth.router, prefix="/api/v1")  # register and login are open; logout and me check the session
+# Signed in for everything else; each route also scopes its queries to that user (see app/api/*).
+for module in (system, knowledge, documents, chat):
+    app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(current_user)])
+app.include_router(system.admin, prefix="/api/v1", dependencies=[Depends(require_admin)])
+for module in (database, whatsapp):  # the whole database, and the one WhatsApp agent: the owner's
+    app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(require_admin)])
+app.include_router(whatsapp.public, prefix="/api/v1")  # the scheduled poll: checked by its own secret, not a session

@@ -46,7 +46,6 @@ Backend settings live in `backend/.env` (copy from `backend/.env.example`):
 | `GEMINI_CHAT_MODEL` | `gemini-flash-lite-latest` | Model that writes answers |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Model that turns text into vectors for search |
 | `MAX_UPLOAD_MB` | `20` | Largest file accepted |
-| `APP_PASSWORD` | *(empty)* | Password for the whole app. Empty means no login, for use on your own computer only. Required on Vercel. |
 | `DATABASE_URL` | `sqlite:///./data/cortexai.db` | SQLite locally, or a Supabase Postgres URI (see Deploy) |
 | `CHROMA_DIR` | `./data/chroma` | Where the local vector index is stored (not used with Postgres) |
 | `CORS_ORIGIN_REGEX` | localhost, any port | Which web pages may call the API |
@@ -94,13 +93,16 @@ If no passage passes the relevance cut-off, CortexAI answers "I could not find t
 cd backend && .venv/bin/python -m pytest -q
 ```
 
-The tests need no API key and make no network calls. They use a fake embedding model, a fake answer model, and a fake Gemini server. They cover chunking and section labels, PDF/DOCX/TXT extraction, the upload → index → ask → cite flow, abstaining, knowledge-base filtering, re-indexing without duplicates, deletion, upload validation, the read-only database view, the password check, indexing on Vercel, and Gemini request handling: batching, rate-limit and overload retries, a bad or missing key, and blocked answers.
+The tests need no API key and make no network calls. They use a fake embedding model, a fake answer model, and a fake Gemini server. They cover chunking and section labels, PDF/DOCX/TXT extraction, the upload → index → ask → cite flow, abstaining, knowledge-base filtering, re-indexing without duplicates, deletion, upload validation, the read-only database view, accounts (registration rules, sessions, logout, guessing limits), two-account data isolation on every route, indexing on Vercel, and Gemini request handling: batching, rate-limit and overload retries, a bad or missing key, and blocked answers.
 
 ## Data and privacy
 
 - **Where data is stored:** on your computer, the SQLite database (including uploaded files) and the ChromaDB index are in `backend/data/` (git-ignored); back up that folder. When deployed, everything is in your Supabase database.
 - **Sent to Google:** the text of your documents (when indexing) and your questions with the retrieved passages (when answering) go to the Gemini API. On the free tier, Google may use this content to improve its products, so don't upload confidential documents unless your Google terms allow it.
-- **Login:** with `APP_PASSWORD` set, every API request needs that password, and the web app asks for it once per browser. Without it (the local default) there is no login; the API then accepts browser requests only from `localhost` pages and uvicorn listens on 127.0.0.1. Anyone with the password sees everything: there are no separate user accounts.
+- **Accounts:** anyone can create an account (name, email, password with 8+ characters including a letter and a number). Passwords are stored as PBKDF2-SHA256 hashes; sessions last 30 days and end on sign-out; 10 wrong passwords lock that email for 15 minutes.
+- **Private workspaces:** each account sees only its own knowledge bases, documents, chats and answers. The backend checks ownership on every request: someone else's item answers "not found", whatever ID is sent, and chat only searches your own documents.
+- **The owner** also gets the WhatsApp agent, AI settings, re-index all and the Database page. The Database page shows every user's rows (never password hashes or sessions), so only the owner has it. Signing up can't make anyone owner, because emails aren't verified: register in the app, then run `python -m app.make_owner you@example.com` in `backend/` (it needs database access). That account also takes over the data made before accounts existed, which nobody sees until then.
+- **Not included:** email verification and password reset.
 
 ## Deploy (Vercel + Supabase)
 
@@ -110,7 +112,6 @@ The backend and frontend are two Vercel projects. Supabase Postgres holds the ta
 2. **Backend** (Vercel project with root `backend/`). Set these environment variables:
    - `DATABASE_URL`: the pooler URI.
    - `GEMINI_API_KEY`: your Gemini API key.
-   - `APP_PASSWORD`: a long random password.
    - `MAX_UPLOAD_MB=4`: Vercel rejects request bodies over 4.5 MB.
    - `CORS_ORIGIN_REGEX`: your frontend's address, e.g. `https://cortexai\.vercel\.app`.
 

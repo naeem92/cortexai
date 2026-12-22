@@ -15,19 +15,27 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { api, auth, type Health } from "@/lib/api";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { api, auth, parseUser, type Health } from "@/lib/api";
 import { SIDEBAR_COOKIE, shortModelName } from "@/lib/sidebar";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/knowledge", label: "Knowledge", icon: Library },
   { href: "/chat", label: "Chat", icon: MessagesSquare },
-  { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
-  { href: "/database", label: "Database", icon: Database },
-  { href: "/settings", label: "Settings", icon: Settings },
+  // App-wide pages: only the workspace owner sees them (the backend refuses everyone else too).
+  { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle, admin: true },
+  { href: "/database", label: "Database", icon: Database, admin: true },
+  { href: "/settings", label: "Settings", icon: Settings, admin: true },
 ];
+
+// The signed-in user (from the cookie set at sign-in; refreshed from the backend once per page load).
+const userListeners = new Set<() => void>();
+const subscribeUser = (fn: () => void) => {
+  userListeners.add(fn);
+  return () => userListeners.delete(fn);
+};
 
 // Desktop collapse choice, kept in a cookie so the server renders the saved state on the first paint (no flicker).
 const collapseListeners = new Set<() => void>();
@@ -43,21 +51,25 @@ const collapsedStore = {
   },
 };
 
-export function Sidebar({ initialCollapsed }: { initialCollapsed: boolean }) {
+export function Sidebar({ initialCollapsed, initialUser }: { initialCollapsed: boolean; initialUser: string | null }) {
   const pathname = usePathname();
-  // Login and the full-screen document viewer have no sidebar.
-  return pathname === "/login" || pathname === "/viewer" ? null : (
-    <Navigation pathname={pathname} initialCollapsed={initialCollapsed} />
+  // Sign-in pages and the full-screen document viewer have no sidebar.
+  return ["/login", "/register", "/viewer"].includes(pathname) ? null : (
+    <Navigation pathname={pathname} initialCollapsed={initialCollapsed} initialUser={initialUser} />
   );
 }
 
-function Navigation({ pathname, initialCollapsed }: { pathname: string; initialCollapsed: boolean }) {
-  const router = useRouter();
-  const signedIn = useSyncExternalStore(
-    () => () => {},
-    () => !!auth.get(),
-    () => false, // server render: localStorage is browser-only
-  );
+function Navigation({
+  pathname,
+  initialCollapsed,
+  initialUser,
+}: {
+  pathname: string;
+  initialCollapsed: boolean;
+  initialUser: string | null;
+}) {
+  const user = parseUser(useSyncExternalStore(subscribeUser, auth.userCookie, () => initialUser));
+  const isAdmin = !!user?.is_admin;
   const [health, setHealth] = useState<Health | null | "offline">(null);
   const [open, setOpen] = useState(false); // navigation drawer on small screens
   // The server snapshot is the cookie the layout read, so hydration matches the server HTML.
@@ -87,6 +99,17 @@ function Navigation({ pathname, initialCollapsed }: { pathname: string; initialC
   };
   // Collapsed applies from the lg breakpoint up; the phone and tablet drawer always shows labels.
   const fade = `whitespace-nowrap transition-opacity duration-200 ${collapsed ? "lg:pointer-events-none lg:opacity-0" : ""}`;
+
+  useEffect(() => {
+    // Picks up a changed name or owner status; an ended session answers 401 and goes to Log in.
+    api
+      .me()
+      .then((me) => {
+        auth.setUser(me);
+        userListeners.forEach((fn) => fn());
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const load = () =>
@@ -185,7 +208,7 @@ function Navigation({ pathname, initialCollapsed }: { pathname: string; initialC
           </button>
         </div>
         <nav className="flex-1 space-y-0.5 px-3 py-2">
-          {NAV.map(({ href, label, icon: Icon }) => {
+          {NAV.filter((item) => !item.admin || isAdmin).map(({ href, label, icon: Icon }) => {
             const active = pathname === href || pathname.startsWith(`${href}/`);
             return (
               <Link
@@ -211,11 +234,11 @@ function Navigation({ pathname, initialCollapsed }: { pathname: string; initialC
           })}
         </nav>
         {/* Collapsed desktop: the model status shrinks to its dot and a short model name */}
-        <Link
-          href="/settings"
+        <StatusBox
+          link={isAdmin}
           onClick={hideTip}
           {...tipFor(health && health !== "offline" ? `${statusText} · ${health.chat_model}` : statusText)}
-          className={`mx-3 mb-1 hidden flex-col items-center gap-1.5 rounded-lg py-2.5 transition-colors hover:bg-slate-900 ${collapsed ? "lg:flex" : ""}`}
+          className={`mx-3 mb-1 hidden flex-col items-center gap-1.5 rounded-lg py-2.5 transition-colors ${isAdmin ? "hover:bg-slate-900" : ""} ${collapsed ? "lg:flex" : ""}`}
         >
           <span
             className={`size-2 rounded-full ${ready ? "bg-emerald-400" : health === null ? "animate-pulse bg-slate-500" : "bg-amber-400"}`}
@@ -226,13 +249,13 @@ function Navigation({ pathname, initialCollapsed }: { pathname: string; initialC
             </span>
           )}
           <span className="sr-only">{statusText}</span>
-        </Link>
-        <Link
-          href="/settings"
+        </StatusBox>
+        <StatusBox
+          link={isAdmin}
           onClick={close}
-          className={`m-3 rounded-lg border border-slate-800 px-3 py-2.5 text-xs whitespace-nowrap transition-colors hover:border-slate-700 hover:bg-slate-900 ${
-            collapsed ? "lg:hidden" : ""
-          }`}
+          className={`m-3 rounded-lg border border-slate-800 px-3 py-2.5 text-xs whitespace-nowrap transition-colors ${
+            isAdmin ? "hover:border-slate-700 hover:bg-slate-900" : ""
+          } ${collapsed ? "lg:hidden" : ""}`}
         >
           <div className="flex items-center gap-2">
             <span
@@ -245,20 +268,37 @@ function Navigation({ pathname, initialCollapsed }: { pathname: string; initialC
           ) : (
             health !== "offline" && <div className="mt-1 truncate pl-4 text-slate-500">{health.chat_model}</div>
           )}
-        </Link>
-        {signedIn && (
-          <button
-            type="button"
-            onClick={() => {
-              auth.clear();
-              router.push("/login");
-            }}
-            {...tipFor("Sign out")}
-            className="mx-3 mb-3 flex items-center gap-3 rounded-lg px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-slate-900 hover:text-white"
-          >
-            <LogOut className="size-4 shrink-0" />
-            <span className={fade}>Sign out</span>
-          </button>
+        </StatusBox>
+        {user && (
+          <>
+            <div className="mx-3 flex items-center gap-3 px-3 py-1.5 text-xs" {...tipFor(user.name)}>
+              <span
+                aria-hidden="true"
+                className="-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-200"
+              >
+                {user.name.trim().charAt(0).toUpperCase() || "?"}
+              </span>
+              <div className={`min-w-0 ${fade}`}>
+                <div className="truncate text-slate-200">{user.name}</div>
+                <div className="truncate text-slate-500">{user.email}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await api.logout().catch(() => {}); // ends the session on the server; sign out locally regardless
+                auth.clear();
+                // a full page load, so nothing from the signed-in session stays in memory
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                window.location.assign("/login");
+              }}
+              {...tipFor("Sign out")}
+              className="mx-3 mb-3 flex items-center gap-3 rounded-lg px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-slate-900 hover:text-white"
+            >
+              <LogOut className="size-4 shrink-0" />
+              <span className={fade}>Sign out</span>
+            </button>
+          </>
         )}
       </aside>
       {tip && (
@@ -271,5 +311,33 @@ function Navigation({ pathname, initialCollapsed }: { pathname: string; initialC
         </div>
       )}
     </>
+  );
+}
+
+/** The model status box: a link to Settings for the owner, plain for everyone else (Settings is owner-only). */
+function StatusBox({
+  link,
+  className,
+  onClick,
+  children,
+  ...hover
+}: {
+  link: boolean;
+  className: string;
+  onClick: () => void;
+  children: ReactNode;
+  onMouseEnter?: React.MouseEventHandler<HTMLElement>;
+  onMouseLeave?: () => void;
+  onFocus?: React.FocusEventHandler<HTMLElement>;
+  onBlur?: () => void;
+}) {
+  return link ? (
+    <Link href="/settings" onClick={onClick} className={className} {...hover}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className} onMouseEnter={hover.onMouseEnter} onMouseLeave={hover.onMouseLeave}>
+      {children}
+    </div>
   );
 }

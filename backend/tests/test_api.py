@@ -1,5 +1,4 @@
 import json
-import secrets
 from datetime import timedelta
 
 from app.config import settings
@@ -163,41 +162,25 @@ def test_database_view_is_read_only_and_paginated(client):
         assert getattr(client, method)("/api/v1/database/tables/documents").status_code == 405
 
 
-def test_password_is_required_when_set(client, monkeypatch):
-    password = secrets.token_urlsafe(16)  # made up per run, so no password-like literal sits in the repo
-    monkeypatch.setattr(settings, "app_password", password)
-    assert client.get("/api/v1/health").status_code == 401
-    assert client.get("/api/v1/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    assert client.get("/api/v1/health", headers={"Authorization": f"Bearer {password}"}).status_code == 200
-
-
-def test_vercel_refuses_to_run_without_a_password(client, monkeypatch):
-    monkeypatch.setattr(settings, "vercel", True)
-    assert client.get("/api/v1/health").status_code == 503
-
-
 def test_vercel_indexes_before_replying_and_stuck_jobs_can_be_retried(client, monkeypatch):
     from app.db import SessionLocal
     from app.models import DocStatus, Document, _now
 
     monkeypatch.setattr(settings, "vercel", True)
-    password = secrets.token_urlsafe(16)
-    monkeypatch.setattr(settings, "app_password", password)
-    auth = {"Authorization": f"Bearer {password}"}
-    kb = client.post("/api/v1/knowledge-bases", json={"name": "KB"}, headers=auth).json()["id"]
+    kb = client.post("/api/v1/knowledge-bases", json={"name": "KB"}).json()["id"]
     doc = client.post(
-        "/api/v1/documents", data={"knowledge_base_id": kb}, files={"file": ("p.txt", POLICY.encode())}, headers=auth
+        "/api/v1/documents", data={"knowledge_base_id": kb}, files={"file": ("p.txt", POLICY.encode())}
     ).json()
     assert doc["status"] == "indexed"  # no background work on serverless
 
     with SessionLocal() as db:
         db.get(Document, doc["id"]).status = DocStatus.PROCESSING
         db.commit()
-    assert client.post(f"/api/v1/documents/{doc['id']}/reindex", headers=auth).status_code == 409
+    assert client.post(f"/api/v1/documents/{doc['id']}/reindex").status_code == 409
     with SessionLocal() as db:  # a job killed by the function time limit never finishes
         db.query(Document).filter_by(id=doc["id"]).update({"updated_at": _now() - timedelta(minutes=11)})
         db.commit()
-    assert client.post(f"/api/v1/documents/{doc['id']}/reindex", headers=auth).json()["status"] == "indexed"
+    assert client.post(f"/api/v1/documents/{doc['id']}/reindex").json()["status"] == "indexed"
 
 
 def test_deleting_a_document_mid_indexing_does_not_crash_the_job(client, monkeypatch):

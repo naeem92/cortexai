@@ -11,8 +11,6 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     vercel: bool = False  # Vercel sets VERCEL=1: no disk, no background work after a response
-    # Shared password for the whole app. Empty = no login (local use only); required on Vercel.
-    app_password: str = ""
     data_dir: Path = BASE_DIR / "data"
     database_url: str = ""  # defaults to sqlite in data_dir
     chroma_dir: Path = Path("")  # defaults to data_dir/chroma

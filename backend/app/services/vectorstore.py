@@ -88,21 +88,22 @@ def count(db: Session, embed_model: str) -> int:
     return collection(embed_model).count()
 
 
-def search(db: Session, embed_model: str, embedding: List[float], k: int, knowledge_base_ids: Optional[List[str]]):
-    """Return [(chunk_id, cosine distance)] nearest first."""
+def search(db: Session, embed_model: str, embedding: List[float], k: int, knowledge_base_ids: List[str]):
+    """Return [(chunk_id, cosine distance)] nearest first, only from these knowledge bases (none -> nothing)."""
+    if not knowledge_base_ids:
+        return []
     if settings.is_postgres:
-        kb_filter = "AND knowledge_base_id = ANY(:kbs)" if knowledge_base_ids else ""
         rows = db.execute(
             text(
                 "SELECT chunk_id, embedding OPERATOR(extensions.<=>) CAST(:q AS extensions.vector) AS dist "
-                f"FROM chunk_vectors WHERE embed_model = :m {kb_filter} ORDER BY dist LIMIT :k"
+                "FROM chunk_vectors WHERE embed_model = :m AND knowledge_base_id = ANY(:kbs) ORDER BY dist LIMIT :k"
             ),
-            {"q": _vec(embedding), "m": embed_model, "kbs": list(knowledge_base_ids or []), "k": k},
+            {"q": _vec(embedding), "m": embed_model, "kbs": list(knowledge_base_ids), "k": k},
         )
         return [(r.chunk_id, float(r.dist)) for r in rows]
     col = collection(embed_model)
     if not col.count():
         return []
-    where = {"knowledge_base_id": {"$in": knowledge_base_ids}} if knowledge_base_ids else None
+    where = {"knowledge_base_id": {"$in": list(knowledge_base_ids)}}
     res = col.query(query_embeddings=[embedding], n_results=k, where=where, include=["distances"])
     return list(zip(res["ids"][0], res["distances"][0]))

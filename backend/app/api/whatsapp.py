@@ -3,6 +3,7 @@
 The Agent Platform has no webhook: messages and delivery/read receipts are fetched by long-polling, and an
 agent can only chat with the person who created it."""
 
+import dataclasses
 import hmac
 import logging
 import time
@@ -16,9 +17,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.chat import HISTORY_TURNS
+from app.auth import owner_id
 from app.config import settings
 from app.db import SessionLocal, get_db
-from app.models import Conversation, Message, MessageSource, _now
+from app.models import Conversation, KnowledgeBase, Message, MessageSource, _now
 from app.schemas import WaConversationDetail, WaConversationOut, WaReplyIn, WaStatusIn, WaTestIn, WhatsAppConfigIn
 from app.services import whatsapp as wa
 
@@ -52,6 +54,18 @@ def _text_of(message: dict) -> Optional[str]:
     return None
 
 
+def _agent_scope(db: Session, cfg: wa.WhatsAppConfig) -> wa.WhatsAppConfig:
+    """The agent is the owner's: it may only search the owner's knowledge bases (or ones made before accounts)."""
+    allowed = {
+        kb_id
+        for (kb_id,) in db.query(KnowledgeBase.id).filter(
+            KnowledgeBase.id.in_(cfg.knowledge_base_ids),
+            (KnowledgeBase.user_id == owner_id(db)) | KnowledgeBase.user_id.is_(None),
+        )
+    }
+    return dataclasses.replace(cfg, knowledge_base_ids=[k for k in cfg.knowledge_base_ids if k in allowed])
+
+
 def handle_message(db: Session, cfg: wa.WhatsAppConfig, message: dict, name: Optional[str], agent) -> None:
     """Stores an inbound message and answers it through `agent` (the Agent Platform client)."""
     started = time.monotonic()
@@ -62,7 +76,7 @@ def handle_message(db: Session, cfg: wa.WhatsAppConfig, message: dict, name: Opt
     conv = db.query(Conversation).filter_by(channel=CHANNEL, wa_id=wa_id).first()
     first_contact = conv is None
     if first_contact:
-        conv = Conversation(title=name or "WhatsApp", channel=CHANNEL, wa_id=wa_id, knowledge_base_ids=[])
+        conv = Conversation(user_id=owner_id(db), title=name or "WhatsApp", channel=CHANNEL, wa_id=wa_id, knowledge_base_ids=[])
         db.add(conv)
     if name:
         conv.contact_name = name
@@ -88,7 +102,7 @@ def handle_message(db: Session, cfg: wa.WhatsAppConfig, message: dict, name: Opt
         earlier = [m for m in conv.messages if m.wa_message_id != message_id]
         history = [{"role": m.role, "content": m.content} for m in earlier[-HISTORY_TURNS:]]
         last_kind = next((m.kind for m in reversed(earlier) if m.role == "assistant"), None)
-        reply = wa.compose_reply(db, cfg, text, history, last_kind)
+        reply = wa.compose_reply(db, _agent_scope(db, cfg), text, history, last_kind)
     if first_contact and reply.kind != "welcome":
         _send(db, agent, conv, wa.Reply("welcome", wa.welcome(cfg)), None)
     _send(db, agent, conv, reply, int((time.monotonic() - started) * 1000))
@@ -211,7 +225,10 @@ def read_config(db: Session = Depends(get_db)):
 
 @router.put("/config")
 def update_config(body: WhatsAppConfigIn, db: Session = Depends(get_db)):
-    wa.save_config(db, body.model_dump(exclude_none=True))
+    values = body.model_dump(exclude_none=True)
+    if "knowledge_base_ids" in values:
+        values["knowledge_base_ids"] = _agent_scope(db, wa.WhatsAppConfig(knowledge_base_ids=values["knowledge_base_ids"])).knowledge_base_ids
+    wa.save_config(db, values)
     return _config_out(db)
 
 
@@ -277,7 +294,7 @@ def set_status(conversation_id: str, body: WaStatusIn, db: Session = Depends(get
 @router.post("/test")
 def test_agent(body: WaTestIn, db: Session = Depends(get_db)):
     """Runs the exact reply logic with the saved settings. Nothing is sent or stored."""
-    reply = wa.compose_reply(db, wa.get_config(db), body.message.strip(), [t.model_dump() for t in body.history], body.last_kind)
+    reply = wa.compose_reply(db, _agent_scope(db, wa.get_config(db)), body.message.strip(), [t.model_dump() for t in body.history], body.last_kind)
     return {
         "kind": reply.kind,
         "text": reply.text,

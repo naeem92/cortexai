@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
-from app.models import DocumentChunk
+from app.models import Document, DocumentChunk
 from app.runtime import Runtime
 from app.services import llm, vectorstore
 
@@ -18,7 +18,10 @@ class Hit:
     score: float  # cosine similarity, 1 = identical
 
 
-def retrieve(db: Session, question: str, knowledge_base_ids: Optional[List[str]], rt: Runtime) -> List[Hit]:
+def retrieve(db: Session, question: str, knowledge_base_ids: List[str], rt: Runtime) -> List[Hit]:
+    """Search only these knowledge bases. The caller passes ones the user owns; an empty list finds nothing."""
+    if not knowledge_base_ids:
+        return []
     embedding = llm.embed_query(question, rt.embed_model)
     nearest = [
         (cid, dist)
@@ -27,7 +30,12 @@ def retrieve(db: Session, question: str, knowledge_base_ids: Optional[List[str]]
     ]
     if not nearest:
         return []
-    rows = {c.id: c for c in db.query(DocumentChunk).filter(DocumentChunk.id.in_([cid for cid, _ in nearest]))}
+    rows = {
+        c.id: c
+        for c in db.query(DocumentChunk)
+        .join(Document)
+        .filter(DocumentChunk.id.in_([cid for cid, _ in nearest]), Document.knowledge_base_id.in_(knowledge_base_ids))
+    }
     return [
         Hit(
             chunk_id=cid,

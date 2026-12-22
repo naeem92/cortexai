@@ -8,9 +8,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from app.api.access import get_document, get_knowledge_base, own_documents
+from app.auth import current_user
 from app.config import settings
 from app.db import get_db
-from app.models import DocStatus, Document, KnowledgeBase, _id
+from app.models import DocStatus, Document, User, _id
 from app.schemas import ChunkOut, DocumentOut
 from app.services import vectorstore
 from app.services.extraction import ALLOWED_TYPES, MAGIC
@@ -31,13 +33,6 @@ def queue_indexing(background: BackgroundTasks, document_id: str) -> None:
         background.add_task(index_document, document_id)
 
 
-def get_document(db: Session, document_id: str) -> Document:
-    doc = db.get(Document, document_id)
-    if doc is None:
-        raise HTTPException(404, "Document not found")
-    return doc
-
-
 def purge_document(db: Session, doc: Document) -> None:
     """Remove a document's vectors and any legacy file on disk. The caller deletes the row."""
     vectorstore.delete_document(db, doc.id)
@@ -50,10 +45,10 @@ async def upload_document(
     background: BackgroundTasks,
     file: UploadFile = File(...),
     knowledge_base_id: str = Form(...),
+    user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    if db.get(KnowledgeBase, knowledge_base_id) is None:
-        raise HTTPException(404, "Knowledge base not found")
+    get_knowledge_base(db, user, knowledge_base_id)  # 404 unless it is the caller's
     filename = Path(file.filename or "").name.strip()  # never trust a client path
     ext = Path(filename).suffix.lower()
     if not filename or ext not in ALLOWED_TYPES:
@@ -88,26 +83,28 @@ async def upload_document(
 
 
 @router.get("", response_model=List[DocumentOut])
-def list_documents(knowledge_base_id: Optional[str] = None, db: Session = Depends(get_db)):
-    q = db.query(Document)
+def list_documents(
+    knowledge_base_id: Optional[str] = None, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    q = own_documents(db, user)
     if knowledge_base_id:
-        q = q.filter_by(knowledge_base_id=knowledge_base_id)
+        q = q.filter(Document.knowledge_base_id == knowledge_base_id)
     return q.order_by(Document.created_at.desc()).all()
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
-def read_document(document_id: str, db: Session = Depends(get_db)):
-    return get_document(db, document_id)
+def read_document(document_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return get_document(db, user, document_id)
 
 
 @router.get("/{document_id}/chunks", response_model=List[ChunkOut])
-def read_chunks(document_id: str, db: Session = Depends(get_db)):
-    return get_document(db, document_id).chunks
+def read_chunks(document_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return get_document(db, user, document_id).chunks
 
 
 @router.get("/{document_id}/file")
-def download_file(document_id: str, db: Session = Depends(get_db)):
-    doc = get_document(db, document_id)
+def download_file(document_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = get_document(db, user, document_id)
     try:
         data = read_original(doc)
     except FileNotFoundError:
@@ -120,8 +117,10 @@ def download_file(document_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/{document_id}/reindex", response_model=DocumentOut)
-def reindex_document(document_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
-    doc = get_document(db, document_id)
+def reindex_document(
+    document_id: str, background: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    doc = get_document(db, user, document_id)
     if doc.status == DocStatus.PROCESSING and not is_stuck(doc):
         raise HTTPException(409, "This document is already being processed.")
     doc.status, doc.error = DocStatus.PENDING, None
@@ -137,8 +136,8 @@ def is_stuck(doc: Document) -> bool:
 
 
 @router.delete("/{document_id}", status_code=204)
-def delete_document(document_id: str, db: Session = Depends(get_db)):
-    doc = get_document(db, document_id)
+def delete_document(document_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = get_document(db, user, document_id)
     purge_document(db, doc)
     db.delete(doc)
     db.commit()

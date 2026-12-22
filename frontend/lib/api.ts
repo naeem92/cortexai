@@ -1,28 +1,58 @@
+import { PUBLIC_PATHS, SESSION_COOKIE, USER_COOKIE, parseUser, type SessionUser } from "@/lib/session";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
-const PASSWORD_KEY = "cortexai-password";
 const OFFLINE = "Cannot reach the CortexAI backend. Is it running?";
+const SESSION_SECONDS = 30 * 24 * 60 * 60; // the backend ends sessions after 30 days too
+
+export type { SessionUser };
+export interface SignedIn {
+  token: string;
+  user: SessionUser;
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const entry = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+  return entry ? entry.slice(name.length + 1) : null;
+}
+
+function writeCookie(name: string, value: string, maxAge: number) {
+  const secure = window.location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${name}=${value}; path=/; max-age=${maxAge}; samesite=lax${secure}`;
+}
 
 export const auth = {
-  get: () => (typeof window === "undefined" ? null : localStorage.getItem(PASSWORD_KEY)),
-  set: (password: string) => localStorage.setItem(PASSWORD_KEY, password),
-  clear: () => localStorage.removeItem(PASSWORD_KEY),
+  get: () => readCookie(SESSION_COOKIE),
+  /** The raw user cookie: a stable value for useSyncExternalStore; parse it with `parseUser`. */
+  userCookie: () => readCookie(USER_COOKIE),
+  set: ({ token, user }: SignedIn) => {
+    writeCookie(SESSION_COOKIE, token, SESSION_SECONDS);
+    auth.setUser(user);
+  },
+  setUser: (user: SessionUser) => writeCookie(USER_COOKIE, encodeURIComponent(JSON.stringify(user)), SESSION_SECONDS),
+  clear: () => {
+    writeCookie(SESSION_COOKIE, "", 0);
+    writeCookie(USER_COOKIE, "", 0);
+    localStorage.removeItem("cortexai-password"); // the shared password from before accounts
+  },
 };
+export { parseUser };
 
-/** Adds the app password (if one is saved) to a request. */
+/** Adds the session token (if signed in) to a request. */
 function withAuth(init: RequestInit = {}): RequestInit {
-  const password = auth.get();
-  if (!password) return init;
+  const token = auth.get();
+  if (!token) return init;
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${password}`);
+  headers.set("Authorization", `Bearer ${token}`);
   return { ...init, headers };
 }
 
-/** Wrong or missing password: forget it and go to the login page. */
+/** Missing or ended session: forget it and go to the login page. */
 function handleUnauthorized(res: Response) {
-  if (res.status !== 401 || window.location.pathname === "/login") return;
+  if (res.status !== 401 || PUBLIC_PATHS.includes(window.location.pathname)) return;
   auth.clear();
-  // a full page load (not router.push) so no screen keeps polling with the wrong password
+  // a full page load (not router.push) so no screen keeps polling with an ended session
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
 }
@@ -159,9 +189,7 @@ export interface AgentPoll {
   received: number;
 }
 
-export type WhatsAppConfigUpdate = Partial<
-  Omit<WhatsAppConfig, "agent_key_set" | "agent_poll_secret_set" | "agent_last_poll">
->;
+export type WhatsAppConfigUpdate = Partial<Omit<WhatsAppConfig, "agent_key_set" | "agent_poll_secret_set" | "agent_last_poll">>;
 
 export type WaStatus = "ai" | "needs_human" | "human";
 
@@ -226,6 +254,12 @@ const json = (method: string, body: unknown): RequestInit => ({
 export const ACCEPT = ".pdf,.docx,.txt,.md";
 
 export const api = {
+  register: (name: string, email: string, password: string) =>
+    request<SignedIn>("/auth/register", json("POST", { name, email, password })),
+  login: (email: string, password: string) => request<SignedIn>("/auth/login", json("POST", { email, password })),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  me: () => request<SessionUser>("/auth/me"),
+
   health: () => request<Health>("/health"),
   stats: () => request<Stats>("/stats"),
   settings: () => request<Settings>("/settings"),
@@ -242,7 +276,7 @@ export const api = {
   documents: (kbId?: string) => request<Doc[]>(`/documents${kbId ? `?knowledge_base_id=${kbId}` : ""}`),
   document: (id: string) => request<Doc>(`/documents/${id}`),
   chunks: (id: string) => request<Chunk[]>(`/documents/${id}/chunks`),
-  /** The original uploaded file, fetched with the password. */
+  /** The original uploaded file, fetched with the session token. */
   fileBytes: async (id: string) => {
     const res = await fetch(`${API_URL}/documents/${id}/file`, withAuth()).catch(() => {
       throw new Error(OFFLINE);
@@ -260,13 +294,6 @@ export const api = {
   reindex: (id: string) => request<Doc>(`/documents/${id}/reindex`, { method: "POST" }),
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: "DELETE" }),
   fileUrl: (id: string, page?: number | null) => `${API_URL}/documents/${id}/file${page ? `#page=${page}` : ""}`,
-  /** Check a password against the backend without saving it. */
-  checkPassword: async (password: string) => {
-    const res = await fetch(`${API_URL}/health`, { headers: { Authorization: `Bearer ${password}` } }).catch(() => {
-      throw new Error(OFFLINE);
-    });
-    return res.ok;
-  },
 
   dbTables: () => request<DbTable[]>("/database/tables"),
   dbRows: (name: string, limit: number, offset: number) =>
@@ -380,7 +407,7 @@ export function rememberedPassage(chunkId: string): string | null {
 }
 
 /**
- * Props for a link that opens an uploaded file in a new tab. A plain link can't send the password,
+ * Props for a link that opens an uploaded file in a new tab. A plain link can't send the session token,
  * so the file is fetched with it and shown from memory.
  */
 export function fileLink(id: string, page?: number | null) {

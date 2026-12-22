@@ -13,7 +13,6 @@ os.environ.update(
     CHROMA_DIR=str(_tmp / "chroma"),
     LLM_PROVIDER="ollama",  # tests never use a real key from backend/.env
     GEMINI_API_KEY="",
-    APP_PASSWORD="",
     VERCEL="0",
 )
 
@@ -52,7 +51,44 @@ def llm_calls(monkeypatch):
     return calls
 
 
+TEST_PASSWORD = "correct-horse-7"  # meets the rules; test-only
+
+
+def sign_in(c: TestClient, email: str, name: str = "Tester") -> dict:
+    """Registers (or, if the email exists from an earlier test, signs in) and makes `c` send the session."""
+    res = c.post("/api/v1/auth/register", json={"name": name, "email": email, "password": TEST_PASSWORD})
+    if res.status_code == 409:
+        res = c.post("/api/v1/auth/login", json={"email": email, "password": TEST_PASSWORD})
+    assert res.status_code in (200, 201), res.text
+    c.headers["Authorization"] = f"Bearer {res.json()['token']}"
+    return res.json()["user"]
+
+
 @pytest.fixture
 def client(llm_calls):
+    """Signed in as the workspace owner, so admin pages work too."""
+    from app.auth import make_owner
+    from app.db import SessionLocal
+
     with TestClient(app) as c:
+        sign_in(c, "owner@example.com", "Owner")
+        with SessionLocal() as db:
+            make_owner(db, "owner@example.com")
         yield c
+
+
+@pytest.fixture
+def new_user(llm_calls):
+    """Makes clients signed in as fresh, separate (non-owner) accounts."""
+    clients = []
+
+    def make(name: str = "User") -> TestClient:
+        c = TestClient(app)
+        c.__enter__()
+        clients.append(c)
+        sign_in(c, f"{name.lower()}-{os.urandom(4).hex()}@example.com", name)
+        return c
+
+    yield make
+    for c in clients:
+        c.__exit__(None, None, None)

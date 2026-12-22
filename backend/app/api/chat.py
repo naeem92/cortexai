@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.api.access import get_conversation, own_conversations, own_knowledge_base_ids
+from app.auth import current_user
 from app.db import SessionLocal, get_db
-from app.models import Conversation, Message, MessageSource, _id, _now
+from app.models import Conversation, Message, MessageSource, User, _id, _now
 from app.runtime import get_runtime
 from app.schemas import ChatIn, ConversationDetail, ConversationOut
 from app.services import llm
@@ -25,23 +27,24 @@ def _event(**data) -> str:
 
 
 @router.post("/chat")
-def chat(body: ChatIn, db: Session = Depends(get_db)):
+def chat(body: ChatIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Streams newline-delimited JSON events: conversation, sources, token*, done | error."""
     question = body.question.strip()
     if not question:
         raise HTTPException(422, "Question is empty")
+    mine = own_knowledge_base_ids(db, user)
+    if any(kb_id not in mine for kb_id in body.knowledge_base_ids):
+        raise HTTPException(404, "Knowledge base not found")
     if body.conversation_id:
-        conv = db.get(Conversation, body.conversation_id)
-        if conv is None:
-            raise HTTPException(404, "Conversation not found")
+        conv = get_conversation(db, user, body.conversation_id)
     else:
-        conv = Conversation(id=_id(), title=question[:80])
+        conv = Conversation(id=_id(), user_id=user.id, title=question[:80])
         db.add(conv)
     conv.knowledge_base_ids = body.knowledge_base_ids
     history = [{"role": m.role, "content": m.content} for m in conv.messages[-HISTORY_TURNS:]]
     db.add(Message(conversation_id=conv.id, role="user", content=question))
     db.commit()
-    conv_id, kb_ids = conv.id, body.knowledge_base_ids or None
+    conv_id, kb_ids = conv.id, body.knowledge_base_ids or mine  # nothing picked = all of the user's own
 
     def stream():
         # The request's session closes before streaming starts, so the stream uses its own.
@@ -87,22 +90,16 @@ def chat(body: ChatIn, db: Session = Depends(get_db)):
 
 
 @router.get("/conversations", response_model=List[ConversationOut])
-def list_conversations(db: Session = Depends(get_db)):
-    return db.query(Conversation).filter(Conversation.channel == "web").order_by(Conversation.updated_at.desc()).all()
+def list_conversations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return own_conversations(db, user).filter(Conversation.channel == "web").order_by(Conversation.updated_at.desc()).all()
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
-def read_conversation(conversation_id: str, db: Session = Depends(get_db)):
-    conv = db.get(Conversation, conversation_id)
-    if conv is None:
-        raise HTTPException(404, "Conversation not found")
-    return conv
+def read_conversation(conversation_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return get_conversation(db, user, conversation_id)
 
 
 @router.delete("/conversations/{conversation_id}", status_code=204)
-def delete_conversation(conversation_id: str, db: Session = Depends(get_db)):
-    conv = db.get(Conversation, conversation_id)
-    if conv is None:
-        raise HTTPException(404, "Conversation not found")
-    db.delete(conv)
+def delete_conversation(conversation_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(get_conversation(db, user, conversation_id))
     db.commit()
