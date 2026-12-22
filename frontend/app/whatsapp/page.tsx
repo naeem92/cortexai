@@ -93,8 +93,8 @@ function OwnerWhatsApp() {
                   onClick={() => setTab(id)}
                   className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
                     current === id
-                      ? "border-brand-600 text-brand-700"
-                      : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-800"
+                      ? "rounded-t-lg border-neutral-800 bg-neutral-100 text-neutral-900"
+                      : "rounded-t-lg border-transparent text-neutral-500 hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-800"
                   }`}
                 >
                   <Icon className="size-4" />

@@ -55,7 +55,7 @@ export default function AccountPage() {
   }, [id]);
 
   return (
-    <div className="page max-w-5xl">
+    <div className="page">
       <Link href="/users" className="btn btn-ghost -ml-3 mb-4 px-3 py-1.5 text-sm">
         <ArrowLeft className="size-4" />
         Back to Users
@@ -101,8 +101,8 @@ export default function AccountPage() {
                   onClick={() => setTab(t)}
                   className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
                     tab === t
-                      ? "border-brand-600 text-brand-700"
-                      : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-800"
+                      ? "rounded-t-lg border-neutral-800 bg-neutral-100 text-neutral-900"
+                      : "rounded-t-lg border-transparent text-neutral-500 hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-800"
                   }`}
                 >
                   <Icon className="size-4" />
@@ -410,10 +410,10 @@ function Split({
             <button
               onClick={() => onSelect(c.id)}
               aria-current={c.id === selected ? "true" : undefined}
-              className={`w-full px-4 py-3 text-left transition-colors ${c.id === selected ? "bg-brand-50" : "hover:bg-neutral-50"}`}
+              className={`w-full px-4 py-3 text-left transition-colors ${c.id === selected ? "selected" : "hover:bg-neutral-50"}`}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className={`truncate text-sm ${c.id === selected ? "font-medium text-brand-800" : "text-neutral-800"}`}>
+                <span className={`truncate text-sm ${c.id === selected ? "font-medium text-neutral-900" : "text-neutral-800"}`}>
                   {c.title}
                 </span>
                 <span className="shrink-0 text-xs text-neutral-500">{timeAgo(c.time)}</span>

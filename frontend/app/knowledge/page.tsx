@@ -26,7 +26,7 @@ export default function KnowledgePage() {
   }, []);
 
   return (
-    <div className="page max-w-6xl">
+    <div className="page">
       <PageHeader
         title="Knowledge bases"
         description="Group related documents, then choose which knowledge bases each chat can search."

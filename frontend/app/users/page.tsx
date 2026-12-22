@@ -19,7 +19,7 @@ export default function UsersPage() {
   }, []);
 
   return (
-    <div className="page max-w-5xl">
+    <div className="page">
       <PageHeader title="Users" description="Everyone with an account. Open one to see their workspace, read-only." />
       {error && <ErrorBanner message={error} />}
       {!users && !error && (

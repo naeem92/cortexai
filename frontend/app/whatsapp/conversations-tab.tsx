@@ -117,7 +117,7 @@ export function ConversationsTab({
                 onClick={() => setFilter(f.id)}
                 aria-pressed={filter === f.id}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                  filter === f.id ? "bg-neutral-800 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                  filter === f.id ? "bg-neutral-200 text-neutral-900 ring-1 ring-neutral-300 ring-inset" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200/70"
                 }`}
               >
                 {f.label}
@@ -134,7 +134,7 @@ export function ConversationsTab({
                 onClick={() => setSelected(c.id)}
                 aria-current={selected === c.id}
                 className={`flex w-full items-start gap-3 border-b border-neutral-50 px-3 py-3 text-left transition-colors ${
-                  selected === c.id ? "bg-brand-50/70" : "hover:bg-neutral-50"
+                  selected === c.id ? "selected" : "hover:bg-neutral-50"
                 }`}
               >
                 <Avatar name={c.contact_name} />

@@ -34,7 +34,7 @@ export default function DashboardPage() {
     : [];
 
   return (
-    <div className="page max-w-6xl">
+    <div className="page">
       <PageHeader
         title="Dashboard"
         description="Ask questions about your documents and get answers cited to the source."
