@@ -4,20 +4,20 @@ import { documentLink, type MessageStatus, type Source } from "@/lib/api";
 
 /** How each kind of agent reply is labelled under its bubble. */
 export const KIND_LABEL: Record<string, { label: string; tone: string }> = {
-  welcome: { label: "Welcome", tone: "text-slate-500" },
+  welcome: { label: "Welcome", tone: "text-neutral-500" },
   not_found: { label: "Not found", tone: "text-amber-600" },
-  handover: { label: "Handed to a human", tone: "text-violet-600" },
+  handover: { label: "Handed to a human", tone: "text-amber-700" },
   not_configured: { label: "No knowledge base selected", tone: "text-amber-600" },
-  unsupported: { label: "Unsupported message", tone: "text-slate-500" },
+  unsupported: { label: "Unsupported message", tone: "text-neutral-500" },
   error: { label: "Busy reply (AI error)", tone: "text-rose-600" },
   send_failed: { label: "Not delivered", tone: "text-rose-600" },
-  staff: { label: "Sent by your team", tone: "text-sky-700" },
+  staff: { label: "Sent by your team", tone: "text-neutral-700" },
 };
 
 const TICK: Record<MessageStatus, { label: string; className: string }> = {
-  sent: { label: "Sent", className: "text-slate-400" },
-  delivered: { label: "Delivered", className: "text-slate-400" },
-  read: { label: "Read", className: "text-sky-500" },
+  sent: { label: "Sent", className: "text-neutral-400" },
+  delivered: { label: "Delivered", className: "text-neutral-400" },
+  read: { label: "Read", className: "text-neutral-800" },
   failed: { label: "Not delivered", className: "text-rose-500" },
 };
 
@@ -84,9 +84,9 @@ export function Bubble({
           className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words shadow-sm ${
             mine
               ? kind === "staff"
-                ? "rounded-br-md bg-sky-100 text-slate-900"
-                : "rounded-br-md bg-emerald-100 text-slate-900"
-              : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
+                ? "rounded-br-md bg-neutral-200 text-neutral-900"
+                : "rounded-br-md bg-emerald-100 text-neutral-900"
+              : "rounded-bl-md border border-neutral-200 bg-white text-neutral-800"
           }`}
         >
           <WaText text={text} />
@@ -96,12 +96,12 @@ export function Bubble({
             {shown.map((s) => {
               const label = `[${s.rank}] ${s.filename}${s.page_number ? `, p. ${s.page_number}` : ""}`;
               if (!s.document_id) // the document was deleted since
-                return <span key={s.rank} className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-400">{label}</span>;
+                return <span key={s.rank} className="rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-xs text-neutral-400">{label}</span>;
               return (
               <a
                 key={s.rank}
                 {...documentLink(s.document_id, s.filename, s.page_number, s.chunk_id, s.content)}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 transition hover:border-brand-300 hover:text-brand-700"
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-xs text-neutral-600 transition hover:border-brand-300 hover:text-brand-700"
                 title={`Open ${s.filename}${s.page_number ? ` at page ${s.page_number}` : ""}`}
               >
                 <FileText className="size-3 shrink-0" />
@@ -112,7 +112,7 @@ export function Bubble({
           </div>
         )}
         {(label || time || status) && (
-          <div className="flex items-center gap-2 px-1 text-[11px] text-slate-400">
+          <div className="flex items-center gap-2 px-1 text-[11px] text-neutral-400">
             {label && <span className={`font-medium ${label.tone}`}>{label.label}</span>}
             {time && <span>{time}</span>}
             {status && <Ticks status={status} />}

@@ -76,23 +76,23 @@ export default function AccountPage() {
             <Avatar name={account.name} large />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-lg font-semibold text-slate-900">{account.name}</h1>
+                <h1 className="truncate text-lg font-semibold text-neutral-900">{account.name}</h1>
                 {account.is_admin && <OwnerBadge />}
               </div>
-              <p className="truncate text-sm text-slate-500">{account.email}</p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="truncate text-sm text-neutral-500">{account.email}</p>
+              <p className="mt-0.5 text-xs text-neutral-500">
                 Joined {timeAgo(account.created_at)} · last sign-in{" "}
                 {account.last_login_at ? timeAgo(account.last_login_at) : "not recorded yet"}
               </p>
             </div>
           </div>
-          <p className="mb-6 flex items-center gap-2 text-xs text-slate-500">
+          <p className="mb-6 flex items-center gap-2 text-xs text-neutral-500">
             <Eye className="size-3.5" aria-hidden="true" />
             Read-only view. Nothing here changes this account, and they are not signed out or notified.
           </p>
 
           <div role="tablist" aria-label="Account" className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            <div className="inline-flex min-w-full gap-1 border-b border-slate-200 sm:min-w-0">
+            <div className="inline-flex min-w-full gap-1 border-b border-neutral-200 sm:min-w-0">
               {TABS.map(({ id: t, label, icon: Icon }) => (
                 <button
                   key={t}
@@ -102,7 +102,7 @@ export default function AccountPage() {
                   className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
                     tab === t
                       ? "border-brand-600 text-brand-700"
-                      : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                      : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-800"
                   }`}
                 >
                   <Icon className="size-4" />
@@ -127,8 +127,8 @@ export default function AccountPage() {
             {tab === "whatsapp" && (
               <>
                 <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                  <span className="text-sm font-medium text-slate-900">WhatsApp agent</span>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <span className="text-sm font-medium text-neutral-900">WhatsApp agent</span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500">
                     <AgentStatus conn={account.whatsapp} />
                     {account.whatsapp.last_poll_at && <span>checked {timeAgo(account.whatsapp.last_poll_at)}</span>}
                   </span>
@@ -177,23 +177,23 @@ function Overview({ account, openChat }: { account: AccountDetail; openChat: (id
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {tiles.map(({ label, value, icon: Icon, hint }) => (
           <div key={label} className="card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2 text-slate-500">
+            <div className="flex items-center justify-between gap-2 text-neutral-500">
               <span className="truncate text-xs font-medium sm:text-sm">{label}</span>
               <span className="rounded-md bg-brand-50 p-1.5 text-brand-600">
                 <Icon className="size-4" />
               </span>
             </div>
-            <div className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{value}</div>
-            {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
+            <div className="mt-3 text-2xl font-semibold tracking-tight text-neutral-900 tabular-nums">{value}</div>
+            {hint && <div className="mt-1 text-xs text-neutral-500">{hint}</div>}
           </div>
         ))}
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Panel title="Recent documents">
           {s.recent_documents.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-slate-500">No documents yet.</p>
+            <p className="px-5 py-6 text-sm text-neutral-500">No documents yet.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-neutral-100">
               {s.recent_documents.map((d) => (
                 <DocRow key={d.id} doc={d} userId={account.id} />
               ))}
@@ -202,18 +202,18 @@ function Overview({ account, openChat }: { account: AccountDetail; openChat: (id
         </Panel>
         <Panel title="Recent chats">
           {s.recent_conversations.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-slate-500">No chats yet.</p>
+            <p className="px-5 py-6 text-sm text-neutral-500">No chats yet.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-neutral-100">
               {s.recent_conversations.map((c) => (
                 <li key={c.id}>
                   <button
                     onClick={() => openChat(c.id)}
-                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-slate-50"
+                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-neutral-50"
                   >
-                    <MessagesSquare className="size-4 shrink-0 text-slate-400" />
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{c.title}</span>
-                    <span className="shrink-0 text-xs text-slate-500">{timeAgo(c.updated_at)}</span>
+                    <MessagesSquare className="size-4 shrink-0 text-neutral-400" />
+                    <span className="min-w-0 flex-1 truncate text-sm text-neutral-800">{c.title}</span>
+                    <span className="shrink-0 text-xs text-neutral-500">{timeAgo(c.updated_at)}</span>
                   </button>
                 </li>
               ))}
@@ -254,9 +254,9 @@ function Documents({ userId }: { userId: string }) {
             subtitle={kb.description || undefined}
           >
             {docs.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-slate-500">No documents in this knowledge base.</p>
+              <p className="px-5 py-6 text-sm text-neutral-500">No documents in this knowledge base.</p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-neutral-100">
                 {docs.map((d) => (
                   <DocRow key={d.id} doc={d} userId={userId} detailed />
                 ))}
@@ -272,16 +272,16 @@ function Documents({ userId }: { userId: string }) {
 function DocRow({ doc, userId, detailed = false }: { doc: Doc; userId: string; detailed?: boolean }) {
   return (
     <li className="flex items-start gap-3 px-5 py-3">
-      <FileText className="mt-0.5 size-4 shrink-0 text-slate-400" />
+      <FileText className="mt-0.5 size-4 shrink-0 text-neutral-400" />
       <div className="min-w-0 flex-1">
         <a
           {...documentLink(doc.id, doc.filename, null, null, undefined, userId)}
-          className="block truncate text-sm font-medium text-slate-800 hover:text-brand-700 hover:underline"
+          className="block truncate text-sm font-medium text-neutral-800 hover:text-brand-700 hover:underline"
           title={`Open ${doc.filename}`}
         >
           {doc.filename}
         </a>
-        <div className="mt-0.5 text-xs text-slate-500">
+        <div className="mt-0.5 text-xs text-neutral-500">
           {formatBytes(doc.file_size)}
           {detailed && doc.page_count > 0 && ` · ${doc.page_count} pages`}
           {detailed && doc.chunk_count > 0 && ` · ${doc.chunk_count} passages`} · uploaded {timeAgo(doc.created_at)}
@@ -378,11 +378,11 @@ function ActivityTab({ account }: { account: AccountDetail }) {
   ];
   return (
     <Panel title="Activity and usage" subtitle="From what the app already records. Page views and clicks are not tracked.">
-      <dl className="divide-y divide-slate-100">
+      <dl className="divide-y divide-neutral-100">
         {rows.map(([label, value]) => (
           <div key={label} className="flex flex-wrap justify-between gap-x-6 gap-y-1 px-5 py-3 text-sm">
-            <dt className="text-slate-500">{label}</dt>
-            <dd className="font-medium text-slate-900 tabular-nums">{value}</dd>
+            <dt className="text-neutral-500">{label}</dt>
+            <dd className="font-medium text-neutral-900 tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
@@ -404,21 +404,21 @@ function Split({
 }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-      <ul className="card max-h-[28rem] divide-y divide-slate-100 overflow-y-auto lg:max-h-[40rem]" aria-label="Chats">
+      <ul className="card max-h-[28rem] divide-y divide-neutral-100 overflow-y-auto lg:max-h-[40rem]" aria-label="Chats">
         {list.map((c) => (
           <li key={c.id}>
             <button
               onClick={() => onSelect(c.id)}
               aria-current={c.id === selected ? "true" : undefined}
-              className={`w-full px-4 py-3 text-left transition-colors ${c.id === selected ? "bg-brand-50" : "hover:bg-slate-50"}`}
+              className={`w-full px-4 py-3 text-left transition-colors ${c.id === selected ? "bg-brand-50" : "hover:bg-neutral-50"}`}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className={`truncate text-sm ${c.id === selected ? "font-medium text-brand-800" : "text-slate-800"}`}>
+                <span className={`truncate text-sm ${c.id === selected ? "font-medium text-brand-800" : "text-neutral-800"}`}>
                   {c.title}
                 </span>
-                <span className="shrink-0 text-xs text-slate-500">{timeAgo(c.time)}</span>
+                <span className="shrink-0 text-xs text-neutral-500">{timeAgo(c.time)}</span>
               </div>
-              {c.preview && <p className="mt-0.5 truncate text-xs text-slate-500">{c.preview}</p>}
+              {c.preview && <p className="mt-0.5 truncate text-xs text-neutral-500">{c.preview}</p>}
             </button>
           </li>
         ))}
@@ -442,11 +442,11 @@ function Transcript({ load, userId }: { load: () => Promise<{ messages: Message[
   if (error) return <ErrorBanner message={error} />;
   if (!messages)
     return (
-      <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Spinner className="size-4 text-slate-400" /> Loading chat…
+      <div className="flex items-center gap-2 text-sm text-neutral-500">
+        <Spinner className="size-4 text-neutral-400" /> Loading chat…
       </div>
     );
-  if (messages.length === 0) return <p className="text-sm text-slate-500">This chat has no messages.</p>;
+  if (messages.length === 0) return <p className="text-sm text-neutral-500">This chat has no messages.</p>;
   return (
     <ol className="space-y-5">
       {messages.map((m) => (
@@ -463,7 +463,7 @@ function Transcript({ load, userId }: { load: () => Promise<{ messages: Message[
                 <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown>
               </div>
             )}
-            <div className={`mt-1 text-[11px] ${m.role === "user" ? "text-white/70" : "text-slate-400"}`}>
+            <div className={`mt-1 text-[11px] ${m.role === "user" ? "text-white/70" : "text-neutral-400"}`}>
               {new Date(m.created_at).toLocaleString()}
             </div>
             {m.sources.length > 0 && (
@@ -474,12 +474,12 @@ function Transcript({ load, userId }: { load: () => Promise<{ messages: Message[
                     <a
                       key={s.rank}
                       {...documentLink(s.document_id, s.filename, s.page_number, s.chunk_id, s.content, userId)}
-                      className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-700"
+                      className="rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-xs text-neutral-600 transition-colors hover:border-brand-300 hover:text-brand-700"
                     >
                       {label}
                     </a>
                   ) : (
-                    <span key={s.rank} className="rounded-full border border-slate-200 px-2 py-0.5 text-xs text-slate-400">
+                    <span key={s.rank} className="rounded-full border border-neutral-200 px-2 py-0.5 text-xs text-neutral-400">
                       {label}
                     </span>
                   );
@@ -496,12 +496,12 @@ function Transcript({ load, userId }: { load: () => Promise<{ messages: Message[
 function Panel({ title, subtitle, aside, children }: { title: string; subtitle?: string; aside?: string; children: ReactNode }) {
   return (
     <section className="card overflow-hidden">
-      <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+      <header className="flex items-start justify-between gap-4 border-b border-neutral-100 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold text-slate-900">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+          <h2 className="truncate text-sm font-semibold text-neutral-900">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-neutral-500">{subtitle}</p>}
         </div>
-        {aside && <span className="shrink-0 text-xs text-slate-500">{aside}</span>}
+        {aside && <span className="shrink-0 text-xs text-neutral-500">{aside}</span>}
       </header>
       {children}
     </section>

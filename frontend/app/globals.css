@@ -3,11 +3,16 @@
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
+  /* The accent is neutral grey: no blue anywhere in the UI. */
+  --color-brand-50: var(--color-neutral-100);
+  --color-brand-100: var(--color-neutral-200);
+  --color-brand-200: var(--color-neutral-300);
+  --color-brand-300: var(--color-neutral-400);
+  --color-brand-400: var(--color-neutral-500);
+  --color-brand-500: var(--color-neutral-600);
+  --color-brand-600: var(--color-neutral-800);
+  --color-brand-700: var(--color-neutral-700);
+  --color-brand-800: var(--color-neutral-900);
 
   --animate-fade-in: fade-in 0.25s ease-out both;
   --animate-slide-in-left: slide-in-left 0.25s ease-out both;
@@ -49,13 +54,17 @@ body {
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-neutral-50 text-neutral-900 antialiased;
   font-feature-settings: "cv11", "ss01";
 }
 
 @layer base {
   :where(a, button, [role="button"], [tabindex]):focus-visible {
     @apply rounded-md outline-2 outline-offset-2 outline-brand-500;
+  }
+  /* The dark sidebar and its account menu stay neutral: no brand colour */
+  :where(.sidebar-neutral) :where(a, button, [role="button"], [tabindex]):focus-visible {
+    @apply outline-neutral-400;
   }
 }
 
@@ -67,7 +76,7 @@ body {
 
 /* Loading placeholders shaped like the content they stand in for */
 .skeleton {
-  @apply rounded-md bg-slate-200/70;
+  @apply rounded-md bg-neutral-200/70;
   background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.65) 50%, transparent 100%);
   background-size: 200% 100%;
   animation: shimmer 1.6s ease-in-out infinite;
@@ -97,9 +106,15 @@ body {
 }
 
 
+/* Thin scrollbar for lists on the dark sidebar */
+.scrollbar-dark {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-neutral-700) transparent;
+}
+
 /* Rendered answers */
 .prose-answer {
-  @apply text-[15px] leading-7 text-slate-800;
+  @apply text-[15px] leading-7 text-neutral-800;
 }
 .prose-answer p {
   @apply my-2;
@@ -116,19 +131,19 @@ body {
 .prose-answer h1,
 .prose-answer h2,
 .prose-answer h3 {
-  @apply mt-4 mb-2 font-semibold text-slate-900;
+  @apply mt-4 mb-2 font-semibold text-neutral-900;
 }
 .prose-answer code {
-  @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[13px];
+  @apply rounded bg-neutral-100 px-1 py-0.5 font-mono text-[13px];
 }
 .prose-answer pre {
-  @apply my-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-slate-100;
+  @apply my-3 overflow-x-auto rounded-lg bg-neutral-800 p-3 text-neutral-100;
 }
 .prose-answer pre code {
-  @apply bg-transparent p-0 text-slate-100;
+  @apply bg-transparent p-0 text-neutral-100;
 }
 .prose-answer .table-scroll {
-  @apply my-3 overflow-x-auto rounded-lg border border-slate-200;
+  @apply my-3 overflow-x-auto rounded-lg border border-neutral-200;
 }
 .prose-answer table {
   @apply w-full border-collapse text-sm;
@@ -137,23 +152,23 @@ body {
   @apply my-0;
 }
 .prose-answer thead {
-  @apply bg-slate-50;
+  @apply bg-neutral-50;
 }
 .prose-answer th {
-  @apply font-semibold whitespace-nowrap text-slate-900;
+  @apply font-semibold whitespace-nowrap text-neutral-900;
 }
 .prose-answer tbody tr {
-  @apply transition-colors hover:bg-slate-50/70;
+  @apply transition-colors hover:bg-neutral-50/70;
 }
 .prose-answer th,
 .prose-answer td {
-  @apply border-b border-slate-200 px-3 py-2 text-left align-top;
+  @apply border-b border-neutral-200 px-3 py-2 text-left align-top;
 }
 .prose-answer tbody tr:last-child td {
   @apply border-b-0;
 }
 .prose-answer strong {
-  @apply font-semibold text-slate-900;
+  @apply font-semibold text-neutral-900;
 }
 
 .btn {
@@ -163,19 +178,19 @@ body {
   @apply bg-brand-600 text-white shadow-sm shadow-brand-600/20 hover:bg-brand-700 hover:shadow-md hover:shadow-brand-600/25;
 }
 .btn-secondary {
-  @apply border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900;
+  @apply border border-neutral-200 bg-white text-neutral-700 shadow-sm hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900;
 }
 .btn-ghost {
-  @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+  @apply text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900;
 }
 .btn-danger {
   @apply text-rose-600 hover:bg-rose-50;
 }
 .input {
-  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none;
+  @apply w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm shadow-sm transition placeholder:text-neutral-400 hover:border-neutral-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none;
 }
 .card {
-  @apply rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)];
+  @apply rounded-xl border border-neutral-200/80 bg-white shadow-[0_1px_2px_rgb(23_23_23/0.04)];
 }
 }
 

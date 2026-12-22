@@ -13,7 +13,8 @@ export interface SessionUser {
 
 export const PUBLIC_PATHS = ["/login", "/register"];
 /** App-wide pages only the workspace owner may open; the backend refuses everyone else anyway. */
-export const ADMIN_PATHS = ["/users", "/database", "/settings"];
+// Settings is open to everyone for the Account section; its AI section and API stay owner-only.
+export const ADMIN_PATHS = ["/users", "/database"];
 
 export const isAdminPath = (pathname: string) => ADMIN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 

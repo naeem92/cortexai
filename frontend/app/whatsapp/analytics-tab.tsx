@@ -43,15 +43,15 @@ export function AnalyticsTab() {
     <div className="space-y-6">
       {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-slate-900">Last {days} days</h2>
-        <div className="inline-flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Time range">
+        <h2 className="text-sm font-semibold text-neutral-900">Last {days} days</h2>
+        <div className="inline-flex rounded-lg bg-neutral-100 p-0.5" role="group" aria-label="Time range">
           {RANGES.map((r) => (
             <button
               key={r}
               onClick={() => setDays(r)}
               aria-pressed={days === r}
               className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                days === r ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+                days === r ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500 hover:text-neutral-800"
               }`}
             >
               {r} days
@@ -96,14 +96,14 @@ export function AnalyticsTab() {
 function Tile({ label, value, icon: Icon, hint }: { label: string; value: string; icon: typeof Clock; hint?: string }) {
   return (
     <div className="card p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2 text-slate-500">
+      <div className="flex items-center justify-between gap-2 text-neutral-500">
         <span className="truncate text-xs font-medium sm:text-sm">{label}</span>
         <span className="rounded-md bg-brand-50 p-1.5 text-brand-600">
           <Icon className="size-4" />
         </span>
       </div>
-      <div className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{value}</div>
-      {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
+      <div className="mt-3 text-2xl font-semibold tracking-tight text-neutral-900 tabular-nums sm:text-3xl">{value}</div>
+      {hint && <div className="mt-1 text-xs text-neutral-500">{hint}</div>}
     </div>
   );
 }
@@ -119,7 +119,7 @@ function DailyChart({ data }: { data: WaAnalytics }) {
   return (
     <section className="card p-5 lg:col-span-3">
       <header className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-semibold text-slate-900">Messages received per day</h3>
+        <h3 className="text-sm font-semibold text-neutral-900">Messages received per day</h3>
         <button className="text-xs font-medium text-brand-700 hover:underline" onClick={() => setTable((t) => !t)}>
           {table ? "Show chart" : "Show table"}
         </button>
@@ -128,41 +128,41 @@ function DailyChart({ data }: { data: WaAnalytics }) {
       {table ? (
         <div className="mt-4 max-h-64 overflow-y-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-white text-left text-xs text-slate-500">
+            <thead className="sticky top-0 bg-white text-left text-xs text-neutral-500">
               <tr>
                 <th className="py-1.5 font-medium">Day</th>
                 <th className="py-1.5 text-right font-medium">Received</th>
                 <th className="py-1.5 text-right font-medium">Replies sent</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 tabular-nums">
+            <tbody className="divide-y divide-neutral-100 tabular-nums">
               {data.per_day.map((d) => (
                 <tr key={d.date}>
-                  <td className="py-1.5 text-slate-700">{day(d.date, { weekday: "short", month: "short", day: "numeric" })}</td>
-                  <td className="py-1.5 text-right text-slate-900">{d.inbound}</td>
-                  <td className="py-1.5 text-right text-slate-600">{d.replies}</td>
+                  <td className="py-1.5 text-neutral-700">{day(d.date, { weekday: "short", month: "short", day: "numeric" })}</td>
+                  <td className="py-1.5 text-right text-neutral-900">{d.inbound}</td>
+                  <td className="py-1.5 text-right text-neutral-600">{d.replies}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : total === 0 ? (
-        <p className="flex h-48 items-center justify-center text-sm text-slate-500">No messages in this period yet.</p>
+        <p className="flex h-48 items-center justify-center text-sm text-neutral-500">No messages in this period yet.</p>
       ) : (
         <div className="relative mt-6">
           {hovered && active !== null && (
             <div
               role="status"
-              className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-slate-900 px-3 py-2 text-xs whitespace-nowrap text-white shadow-lg"
+              className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-neutral-800 px-3 py-2 text-xs whitespace-nowrap text-white shadow-lg"
               style={{ left: `${((active + 0.5) / data.per_day.length) * 100}%` }}
             >
               <div className="font-medium">{day(hovered.date, { weekday: "short", month: "short", day: "numeric" })}</div>
-              <div className="tabular-nums text-slate-300">
+              <div className="tabular-nums text-neutral-300">
                 {hovered.inbound} received · {hovered.replies} replies
               </div>
             </div>
           )}
-          <div className="flex h-48 items-end gap-0.5 border-b border-slate-200" onMouseLeave={() => setActive(null)}>
+          <div className="flex h-48 items-end gap-0.5 border-b border-neutral-200" onMouseLeave={() => setActive(null)}>
             {data.per_day.map((d, i) => (
               <button
                 key={d.date}
@@ -179,7 +179,7 @@ function DailyChart({ data }: { data: WaAnalytics }) {
               </button>
             ))}
           </div>
-          <div className="mt-1.5 flex justify-between text-[11px] text-slate-400">
+          <div className="mt-1.5 flex justify-between text-[11px] text-neutral-400">
             <span>{day(data.per_day[0].date)}</span>
             <span className="tabular-nums">peak {max}</span>
             <span>{day(data.per_day[data.per_day.length - 1].date)}</span>
@@ -196,20 +196,20 @@ function Outcomes({ kinds }: { kinds: Record<string, number> }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <section className="card p-5 lg:col-span-2">
-      <h3 className="text-sm font-semibold text-slate-900">Replies by outcome</h3>
+      <h3 className="text-sm font-semibold text-neutral-900">Replies by outcome</h3>
       {total === 0 ? (
-        <p className="flex h-48 items-center justify-center text-sm text-slate-500">No replies in this period yet.</p>
+        <p className="flex h-48 items-center justify-center text-sm text-neutral-500">No replies in this period yet.</p>
       ) : (
         <ul className="mt-4 space-y-3">
           {rows.map((r) => (
             <li key={r.label} title={`${r.label}: ${r.value} (${Math.round((r.value / total) * 100)}%)`}>
               <div className="flex justify-between gap-3 text-xs">
-                <span className="truncate text-slate-600">{r.label}</span>
-                <span className="shrink-0 font-medium text-slate-900 tabular-nums">
-                  {r.value} <span className="font-normal text-slate-400">· {Math.round((r.value / total) * 100)}%</span>
+                <span className="truncate text-neutral-600">{r.label}</span>
+                <span className="shrink-0 font-medium text-neutral-900 tabular-nums">
+                  {r.value} <span className="font-normal text-neutral-400">· {Math.round((r.value / total) * 100)}%</span>
                 </span>
               </div>
-              <div className="mt-1 h-2 rounded-full bg-slate-100">
+              <div className="mt-1 h-2 rounded-full bg-neutral-100">
                 <div className="h-2 rounded-full bg-brand-500 transition-all" style={{ width: `${(r.value / max) * 100}%` }} />
               </div>
             </li>

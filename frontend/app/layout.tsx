@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description: "Private knowledge assistant: ask your documents, get cited answers",
 };
 
-export const viewport: Viewport = { themeColor: "#020617" };
+export const viewport: Viewport = { themeColor: "#262626" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Read here so the sidebar's saved collapsed state is in the server HTML, not applied after hydration.

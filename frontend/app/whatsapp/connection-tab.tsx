@@ -32,7 +32,7 @@ export function ConnectionTab({ config, goTo }: { config: WhatsAppConfig; goTo: 
         <span className="rounded-md bg-emerald-50 p-1.5 text-emerald-700">
           <Bot className="size-4" />
         </span>
-        <h2 className="text-sm font-semibold text-slate-900">WhatsApp agent</h2>
+        <h2 className="text-sm font-semibold text-neutral-900">WhatsApp agent</h2>
         <span
           className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${
             ready ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-amber-50 text-amber-700 ring-amber-200"
@@ -41,7 +41,7 @@ export function ConnectionTab({ config, goTo }: { config: WhatsAppConfig; goTo: 
           {ready ? "Ready" : "Setup needed"}
         </span>
       </div>
-      <p className="mt-2 max-w-2xl text-xs text-slate-500">
+      <p className="mt-2 max-w-2xl text-xs text-neutral-500">
         The agent you created in WhatsApp (Settings → Agents), connected through its Agent API key. It answers from your documents
         with sources, and you can take over any chat from Conversations. WhatsApp only lets the agent&apos;s creator chat with it.
       </p>
@@ -90,7 +90,7 @@ export function ConnectionTab({ config, goTo }: { config: WhatsAppConfig; goTo: 
             {poll === "checking" ? <Spinner className="size-4" /> : <PlugZap className="size-4" />}
             {poll === "checking" ? "Checking…" : "Check now"}
           </button>
-          <p className="mt-1.5 text-center text-xs text-slate-500">Fetches waiting messages and answers them.</p>
+          <p className="mt-1.5 text-center text-xs text-neutral-500">Fetches waiting messages and answers them.</p>
           {poll && poll !== "checking" && (
             <div
               role="status"
@@ -124,11 +124,11 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
       {done ? (
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
       ) : (
-        <Circle className="mt-0.5 size-4 shrink-0 text-slate-300" />
+        <Circle className="mt-0.5 size-4 shrink-0 text-neutral-300" />
       )}
       <div className="min-w-0">
-        <div className="text-sm font-medium text-slate-800">{title}</div>
-        <div className="text-xs text-slate-500">{children}</div>
+        <div className="text-sm font-medium text-neutral-800">{title}</div>
+        <div className="text-xs text-neutral-500">{children}</div>
       </div>
     </li>
   );

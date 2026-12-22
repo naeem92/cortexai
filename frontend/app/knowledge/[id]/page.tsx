@@ -78,7 +78,7 @@ export default function KnowledgeBasePage() {
       message: (
         <>
           <p>
-            <strong className="font-medium text-slate-900">{kb.name}</strong>
+            <strong className="font-medium text-neutral-900">{kb.name}</strong>
             {kb.document_count > 0 &&
               ` and its ${kb.document_count === 1 ? "1 document" : `${kb.document_count} documents`}`}{" "}
             will be permanently deleted.
@@ -107,7 +107,7 @@ export default function KnowledgeBasePage() {
         <>
           <p>
             Are you sure you want to delete{" "}
-            <strong className="font-medium break-words text-slate-900">{d.filename}</strong>?
+            <strong className="font-medium break-words text-neutral-900">{d.filename}</strong>?
           </p>
           {d.status === "indexed" && (
             <p>
@@ -154,7 +154,7 @@ export default function KnowledgeBasePage() {
       {confirmDialog}
       <Link
         href="/knowledge"
-        className="group mb-4 inline-flex items-center gap-1 text-sm text-slate-500 transition-colors hover:text-slate-800"
+        className="group mb-4 inline-flex items-center gap-1 text-sm text-neutral-500 transition-colors hover:text-neutral-800"
       >
         <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" /> Knowledge bases
       </Link>
@@ -196,7 +196,7 @@ export default function KnowledgeBasePage() {
       ) : (
         <div className="card animate-fade-in overflow-x-auto">
           <table className="w-full min-w-[40rem] text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
+            <thead className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-medium tracking-wide text-neutral-500 uppercase">
               <tr>
                 <th className="px-5 py-3">Document</th>
                 <th className="px-3 py-3">Status</th>
@@ -206,15 +206,15 @@ export default function KnowledgeBasePage() {
                 <th className="px-5 py-3" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {docs?.map((d) => (
-                <tr key={d.id} className={`group transition-colors hover:bg-slate-50/70 ${acting[d.id] === "delete" ? "opacity-50" : ""}`}>
+                <tr key={d.id} className={`group transition-colors hover:bg-neutral-50/70 ${acting[d.id] === "delete" ? "opacity-50" : ""}`}>
                   <td className="max-w-xs px-5 py-3">
                     <div className="flex items-center gap-3">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 uppercase">
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-neutral-500 uppercase">
                         {d.file_type}
                       </span>
-                      <span className="truncate font-medium text-slate-800" title={d.filename}>
+                      <span className="truncate font-medium text-neutral-800" title={d.filename}>
                         {d.filename}
                       </span>
                     </div>
@@ -223,12 +223,12 @@ export default function KnowledgeBasePage() {
                   <td className="px-3 py-3">
                     <StatusBadge status={d.status} />
                   </td>
-                  <td className="px-3 py-3 text-right text-slate-500 tabular-nums">{formatBytes(d.file_size)}</td>
-                  <td className="px-3 py-3 text-right text-slate-500 tabular-nums">
+                  <td className="px-3 py-3 text-right text-neutral-500 tabular-nums">{formatBytes(d.file_size)}</td>
+                  <td className="px-3 py-3 text-right text-neutral-500 tabular-nums">
                     {d.chunk_count}
-                    {d.page_count > 0 && <span className="text-slate-400"> · {d.page_count}p</span>}
+                    {d.page_count > 0 && <span className="text-neutral-400"> · {d.page_count}p</span>}
                   </td>
-                  <td className="px-3 py-3 text-slate-500">{timeAgo(d.updated_at)}</td>
+                  <td className="px-3 py-3 text-neutral-500">{timeAgo(d.updated_at)}</td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1">
                       <IconButton label="View extracted text" disabled={!d.chunk_count} onClick={() => setViewing(d)}>
@@ -309,8 +309,8 @@ function ChunkViewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         {!chunks && (
           <Loading label="Loading extracted text" className="space-y-4">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="rounded-lg border border-slate-200">
-                <div className="flex gap-3 border-b border-slate-100 bg-slate-50 px-3 py-2">
+              <div key={i} className="rounded-lg border border-neutral-200">
+                <div className="flex gap-3 border-b border-neutral-100 bg-neutral-50 px-3 py-2">
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-12" />
                 </div>
@@ -324,13 +324,13 @@ function ChunkViewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
           </Loading>
         )}
         {chunks?.map((c) => (
-          <div key={c.id} className="animate-fade-in rounded-lg border border-slate-200">
-            <div className="flex gap-3 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
+          <div key={c.id} className="animate-fade-in rounded-lg border border-neutral-200">
+            <div className="flex gap-3 border-b border-neutral-100 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-500">
               <span>Chunk {c.chunk_index + 1}</span>
               {c.page_number && <span>Page {c.page_number}</span>}
               <span className="ml-auto">{c.content.length} chars</span>
             </div>
-            <p className="px-3 py-2 text-sm leading-6 whitespace-pre-wrap text-slate-700">{c.content}</p>
+            <p className="px-3 py-2 text-sm leading-6 whitespace-pre-wrap text-neutral-700">{c.content}</p>
           </div>
         ))}
       </div>
@@ -341,11 +341,11 @@ function ChunkViewer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
 function DocRowsSkeleton() {
   return (
     <Loading label="Loading documents" className="card overflow-hidden">
-      <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
+      <div className="border-b border-neutral-200 bg-neutral-50 px-5 py-3">
         <Skeleton className="h-3 w-24" />
       </div>
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-4 border-b border-slate-100 px-5 py-3.5 last:border-0">
+        <div key={i} className="flex items-center gap-4 border-b border-neutral-100 px-5 py-3.5 last:border-0">
           <Skeleton className="h-4 w-8" />
           <Skeleton className="h-4 flex-1" />
           <Skeleton className="h-5 w-20 rounded-full" />

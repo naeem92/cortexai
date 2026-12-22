@@ -6,7 +6,7 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-500 font-semibold text-white ${
+      className={`flex shrink-0 items-center justify-center rounded-full bg-neutral-800 font-semibold text-white ${
         large ? "size-12 text-lg" : "size-9 text-sm"
       }`}
     >
@@ -21,7 +21,7 @@ export function OwnerBadge() {
 
 const AGENT_LOOK = {
   connected: { label: "Connected", dot: "bg-emerald-500" },
-  disconnected: { label: "Not connected", dot: "bg-slate-300" },
+  disconnected: { label: "Not connected", dot: "bg-neutral-300" },
   error: { label: "Error", dot: "bg-rose-500" },
 };
 
@@ -29,7 +29,7 @@ const AGENT_LOOK = {
 export function AgentStatus({ conn }: { conn: AgentConnection }) {
   const look = AGENT_LOOK[conn.status];
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm text-slate-600" title={conn.error ?? undefined}>
+    <span className="inline-flex items-center gap-1.5 text-sm text-neutral-600" title={conn.error ?? undefined}>
       <span aria-hidden="true" className={`size-2 rounded-full ${look.dot}`} />
       {look.label}
     </span>

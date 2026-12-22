@@ -9,8 +9,8 @@ import { isConnected, type GoTo } from "./shared";
 
 const STATUS: Record<WaStatus, { label: string; tone: string }> = {
   ai: { label: "AI", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  needs_human: { label: "Needs human", tone: "bg-violet-50 text-violet-700 ring-violet-200" },
-  human: { label: "Human", tone: "bg-sky-50 text-sky-700 ring-sky-200" },
+  needs_human: { label: "Needs human", tone: "bg-amber-50 text-amber-800 ring-amber-200" },
+  human: { label: "Human", tone: "bg-neutral-100 text-neutral-700 ring-neutral-300" },
 };
 
 /** What to call a chat: the WhatsApp profile name the agent received. */
@@ -97,11 +97,11 @@ export function ConversationsTab({
   return (
     <div className="card flex h-[calc(100dvh-15rem)] min-h-[28rem] overflow-hidden">
       <div
-        className={`flex w-full flex-col border-slate-100 md:w-80 md:shrink-0 md:border-r ${selected ? "hidden md:flex" : "flex"}`}
+        className={`flex w-full flex-col border-neutral-100 md:w-80 md:shrink-0 md:border-r ${selected ? "hidden md:flex" : "flex"}`}
       >
-        <div className="space-y-2 border-b border-slate-100 p-3">
+        <div className="space-y-2 border-b border-neutral-100 p-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-400" />
             <input
               className="input pl-9"
               placeholder="Search chats"
@@ -117,7 +117,7 @@ export function ConversationsTab({
                 onClick={() => setFilter(f.id)}
                 aria-pressed={filter === f.id}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                  filter === f.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  filter === f.id ? "bg-neutral-800 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
                 }`}
               >
                 {f.label}
@@ -127,26 +127,26 @@ export function ConversationsTab({
           </div>
         </div>
         <ul className="flex-1 overflow-y-auto">
-          {shown.length === 0 && <li className="p-6 text-center text-sm text-slate-500">No conversations match.</li>}
+          {shown.length === 0 && <li className="p-6 text-center text-sm text-neutral-500">No conversations match.</li>}
           {shown.map((c) => (
             <li key={c.id}>
               <button
                 onClick={() => setSelected(c.id)}
                 aria-current={selected === c.id}
-                className={`flex w-full items-start gap-3 border-b border-slate-50 px-3 py-3 text-left transition-colors ${
-                  selected === c.id ? "bg-brand-50/70" : "hover:bg-slate-50"
+                className={`flex w-full items-start gap-3 border-b border-neutral-50 px-3 py-3 text-left transition-colors ${
+                  selected === c.id ? "bg-brand-50/70" : "hover:bg-neutral-50"
                 }`}
               >
                 <Avatar name={c.contact_name} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-sm font-medium text-slate-900">{nameOf(c)}</span>
+                      <span className="truncate text-sm font-medium text-neutral-900">{nameOf(c)}</span>
                     </span>
-                    <span className="shrink-0 text-[11px] text-slate-400">{timeAgo(c.updated_at)}</span>
+                    <span className="shrink-0 text-[11px] text-neutral-400">{timeAgo(c.updated_at)}</span>
                   </span>
                   <span className="mt-0.5 flex items-center gap-2">
-                    <span className="flex-1 truncate text-xs text-slate-500">
+                    <span className="flex-1 truncate text-xs text-neutral-500">
                       {c.last_role === "assistant" && "↪ "}
                       {c.last_message}
                     </span>
@@ -170,7 +170,7 @@ export function ConversationsTab({
             onDeleted={() => (setSelected(null), reload())}
           />
         ) : (
-          <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
+          <div className="flex flex-1 items-center justify-center p-6 text-sm text-neutral-500">
             Select a conversation to read it.
           </div>
         )}
@@ -272,17 +272,17 @@ function Thread({
 
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-slate-100 px-3 py-2.5 sm:px-4">
+      <header className="flex items-center gap-3 border-b border-neutral-100 px-3 py-2.5 sm:px-4">
         <button className="btn btn-ghost -ml-1 p-1.5 md:hidden" onClick={onBack} aria-label="Back to conversations">
           <ArrowLeft className="size-4" />
         </button>
         <Avatar name={detail.contact_name} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-semibold text-slate-900">{nameOf(detail)}</span>
+            <span className="truncate text-sm font-semibold text-neutral-900">{nameOf(detail)}</span>
             <StatusBadge status={detail.status} />
           </div>
-          <div className="text-xs text-slate-500">WhatsApp · through your agent</div>
+          <div className="text-xs text-neutral-500">WhatsApp · through your agent</div>
         </div>
         {detail.status === "ai" ? (
           <button className="btn btn-secondary" onClick={() => setStatus("human")} disabled={busyStatus}>
@@ -294,7 +294,7 @@ function Thread({
           </button>
         )}
         <button
-          className="btn btn-ghost p-2 text-slate-400 hover:text-rose-600"
+          className="btn btn-ghost p-2 text-neutral-400 hover:text-rose-600"
           onClick={remove}
           aria-label="Delete conversation"
         >
@@ -303,12 +303,12 @@ function Thread({
       </header>
 
       {detail.status === "needs_human" && (
-        <div className="border-b border-violet-100 bg-violet-50 px-4 py-2 text-xs text-violet-800">
+        <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800">
           This contact asked for a person. The AI is paused for them: reply below, or hand the chat back to the AI.
         </div>
       )}
 
-      <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 px-3 py-4 sm:px-5">
+      <div className="flex-1 space-y-3 overflow-y-auto bg-neutral-50/70 px-3 py-4 sm:px-5">
         {detail.messages.map((m) => (
           <Bubble
             key={m.id}
@@ -323,7 +323,7 @@ function Thread({
         <div ref={bottom} />
       </div>
 
-      <div className="border-t border-slate-100 p-3">
+      <div className="border-t border-neutral-100 p-3">
         <div className="flex items-end gap-2">
           <textarea
             className="input max-h-40 min-h-[2.75rem] flex-1 resize-none"

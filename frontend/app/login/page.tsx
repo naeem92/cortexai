@@ -54,7 +54,7 @@ export default function LoginPage() {
         {checking ? <Spinner className="size-4 text-white/80" /> : <LogIn className="size-4" />}
         {checking ? "Signing in…" : "Sign in"}
       </button>
-      <p className="text-center text-sm text-slate-500">
+      <p className="text-center text-sm text-neutral-500">
         New to CortexAI?{" "}
         <Link href="/register" className="font-medium text-brand-600 hover:text-brand-700">
           Create an account
