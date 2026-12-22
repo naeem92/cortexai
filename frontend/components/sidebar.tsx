@@ -1,6 +1,6 @@
 "use client";
 
-import { BrainCircuit, Database, LayoutDashboard, Library, LogOut, Menu, MessagesSquare, Settings, X } from "lucide-react";
+import { BrainCircuit, Database, LayoutDashboard, Library, LogOut, Menu, MessageCircle, MessagesSquare, Settings, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/knowledge", label: "Knowledge", icon: Library },
   { href: "/chat", label: "Chat", icon: MessagesSquare },
+  { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
   { href: "/database", label: "Database", icon: Database },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

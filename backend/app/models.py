@@ -82,6 +82,10 @@ class Conversation(Base):
     knowledge_base_ids: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    channel: Mapped[str] = mapped_column(String(16), default="web", server_default="web")  # web | whatsapp | wa_agent
+    wa_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)  # number, or user:<id> on the Agent API
+    contact_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="ai", server_default="ai")  # ai | needs_human | human
 
     messages: Mapped[List["Message"]] = relationship(
         back_populates="conversation", cascade="all, delete-orphan", order_by="Message.created_at"
@@ -98,6 +102,12 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String(20))  # user | assistant
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # WhatsApp replies: welcome | answer | not_found | handover | not_configured | unsupported | error | staff
+    kind: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    wa_message_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, unique=True)  # WhatsApp's id
+    # WhatsApp messages: sent | delivered | read (receipts from WhatsApp) | failed; empty for the web chat
+    status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    response_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
     sources: Mapped[List["MessageSource"]] = relationship(

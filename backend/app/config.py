@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     ollama_chat_model: str = "qwen2.5:3b"
     ollama_embed_model: str = "nomic-embed-text"
 
+    # WhatsApp Agent Platform (Settings > Agents in WhatsApp): the agent's API key, and the secret the scheduled
+    # poller sends. Environment only, never the database or the dashboard.
+    whatsapp_agent_api_key: str = ""
+    whatsapp_poll_secret: str = ""
+
     max_upload_mb: int = 20
     # ~4 characters per token: 1200 chars ≈ 300 tokens, 200 chars ≈ 50 tokens overlap. Chosen by measurement on a
     # 20-page handbook: with section breadcrumbs, same top-3 hit rate as 600 tokens, more on-topic sources.

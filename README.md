@@ -50,6 +50,8 @@ Backend settings live in `backend/.env` (copy from `backend/.env.example`):
 | `DATABASE_URL` | `sqlite:///./data/cortexai.db` | SQLite locally, or a Supabase Postgres URI (see Deploy) |
 | `CHROMA_DIR` | `./data/chroma` | Where the local vector index is stored (not used with Postgres) |
 | `CORS_ORIGIN_REGEX` | localhost, any port | Which web pages may call the API |
+| `WHATSAPP_AGENT_API_KEY` | *(empty)* | Optional. Your WhatsApp agent's API key (see WhatsApp). Environment only. |
+| `WHATSAPP_POLL_SECRET` | *(empty)* | Optional. A long random string the scheduled poller sends; needed with the agent key. |
 
 Frontend: `frontend/.env.example` holds `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api/v1`), needed only if the backend runs elsewhere.
 
@@ -119,6 +121,24 @@ The backend and frontend are two Vercel projects. Supabase Postgres holds the ta
 - **Indexing:** a document is indexed during its upload request, so the upload takes as long as indexing does. The limit is 5 minutes per request.
 - **Stuck documents:** a document left "processing" by a timeout can be retried after 10 minutes.
 - **No API explorer:** `/docs` is turned off.
+
+## WhatsApp
+
+The **WhatsApp** page connects your WhatsApp agent (WhatsApp → Settings → Agents) through Meta's WhatsApp Agent Platform API. The agent answers from the knowledge bases you tick on the Agent tab, with sources. The page also has:
+
+- **Conversations:** every chat with its history, times, and WhatsApp's delivery ticks (sent, delivered, read).
+- **Take over:** reply by hand from the dashboard; the AI pauses for that chat until you hand it back. Handover words such as "human", or two unanswered questions in a row, hand a chat over automatically.
+- **Test**, **Analytics** and **Connection** tabs. Test runs the real agent and sends nothing.
+
+How it works, per Meta's Agent Platform manual:
+
+- The API has no webhook. The backend long-polls `GET /agent/v1/updates` for messages and receipts, and answers with `POST /agent/v1/messages`. A Supabase schedule triggers a poll every 30 seconds. Locally, click **Check now** on the Connection tab.
+- WhatsApp only lets an agent chat with the person who created it.
+- Only one poller may run per agent, so don't run the schedule and a local poll at the same time. The first poll ignores messages sent before it.
+
+**Setup:** put the key in `WHATSAPP_AGENT_API_KEY` and a random `WHATSAPP_POLL_SECRET` in the backend's environment (Vercel project settings, or `backend/.env`). Then run [`docs/whatsapp-agent-schedule.sql`](docs/whatsapp-agent-schedule.sql) once in Supabase, with your API host and the same secret.
+
+Answers go to Gemini like the web chat does, and share its free-tier quota.
 
 ## Not built yet
 

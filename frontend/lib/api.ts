@@ -75,8 +75,13 @@ export interface Message {
   role: "user" | "assistant";
   content: string;
   created_at: string;
+  kind?: string | null; // WhatsApp replies: welcome, answer, not_found, handover, staff, error, send_failed…
+  status?: MessageStatus | null; // WhatsApp messages only
   sources: Source[];
 }
+
+/** WhatsApp's delivery ticks: sent, delivered to the phone, read, or not sent. */
+export type MessageStatus = "sent" | "delivered" | "read" | "failed";
 
 export interface Conversation {
   id: string;
@@ -131,6 +136,66 @@ export interface DbPage {
   columns: string[];
   total: number;
   rows: Record<string, unknown>[];
+}
+
+export interface WhatsAppConfig {
+  enabled: boolean;
+  agent_name: string;
+  welcome_message: string;
+  knowledge_base_ids: string[];
+  handover_keywords: string;
+  handover_message: string;
+  handover_on_not_found: boolean;
+  /** WhatsApp Agent Platform: the key and poll secret are environment variables on the server, never sent here. */
+  agent_key_set: boolean;
+  agent_poll_secret_set: boolean;
+  agent_last_poll: AgentPoll | null;
+}
+
+export interface AgentPoll {
+  at: string;
+  ok: boolean;
+  error: string | null;
+  received: number;
+}
+
+export type WhatsAppConfigUpdate = Partial<
+  Omit<WhatsAppConfig, "agent_key_set" | "agent_poll_secret_set" | "agent_last_poll">
+>;
+
+export type WaStatus = "ai" | "needs_human" | "human";
+
+export interface WaConversation {
+  id: string;
+  channel: "wa_agent"; // a chat with your WhatsApp agent
+  wa_id: string;
+  contact_name: string | null;
+  status: WaStatus;
+  updated_at: string;
+  last_message: string;
+  last_role: "user" | "assistant" | "";
+}
+
+export interface WaConversationDetail extends WaConversation {
+  messages: Message[];
+}
+
+export interface WaTestReply {
+  kind: string;
+  text: string;
+  handover: boolean;
+  sources: Source[];
+}
+
+export interface WaAnalytics {
+  days: number;
+  per_day: { date: string; inbound: number; replies: number }[];
+  inbound: number;
+  contacts: number;
+  all_contacts: number;
+  needs_human: number;
+  kinds: Record<string, number>;
+  avg_response_ms: number | null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -206,6 +271,21 @@ export const api = {
   dbTables: () => request<DbTable[]>("/database/tables"),
   dbRows: (name: string, limit: number, offset: number) =>
     request<DbPage>(`/database/tables/${encodeURIComponent(name)}?limit=${limit}&offset=${offset}`),
+
+  whatsapp: {
+    config: () => request<WhatsAppConfig>("/whatsapp/config"),
+    saveConfig: (values: WhatsAppConfigUpdate) => request<WhatsAppConfig>("/whatsapp/config", json("PUT", values)),
+    checkAgent: () => request<AgentPoll>("/whatsapp/agent/check", { method: "POST" }),
+    conversations: () => request<WaConversation[]>("/whatsapp/conversations"),
+    conversation: (id: string) => request<WaConversationDetail>(`/whatsapp/conversations/${id}`),
+    reply: (id: string, text: string) =>
+      request<WaConversationDetail>(`/whatsapp/conversations/${id}/reply`, json("POST", { text })),
+    setStatus: (id: string, status: WaStatus) =>
+      request<WaConversationDetail>(`/whatsapp/conversations/${id}/status`, json("POST", { status })),
+    test: (message: string, history: { role: string; content: string }[], lastKind: string | null) =>
+      request<WaTestReply>("/whatsapp/test", json("POST", { message, history, last_kind: lastKind })),
+    analytics: (days: number) => request<WaAnalytics>(`/whatsapp/analytics?days=${days}`),
+  },
 
   conversations: () => request<Conversation[]>("/conversations"),
   conversation: (id: string) => request<Conversation & { messages: Message[] }>(`/conversations/${id}`),

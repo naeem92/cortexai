@@ -310,3 +310,24 @@ function ConfirmDialog({
     document.body,
   );
 }
+
+/** A titled group of form fields inside a `card divide-y` form. */
+export function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="px-4 py-5 sm:px-6">
+      <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+      {hint && <p className="mb-4 text-xs text-slate-500">{hint}</p>}
+      <div className={hint ? "space-y-5" : "mt-4 space-y-5"}>{children}</div>
+    </section>
+  );
+}
+
+export function Field({ label, help, children }: { label: ReactNode; help?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <div className="mt-1.5">{children}</div>
+      {help && <span className="mt-1 block text-xs text-slate-500">{help}</span>}
+    </label>
+  );
+}

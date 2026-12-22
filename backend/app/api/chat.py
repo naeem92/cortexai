@@ -88,7 +88,7 @@ def chat(body: ChatIn, db: Session = Depends(get_db)):
 
 @router.get("/conversations", response_model=List[ConversationOut])
 def list_conversations(db: Session = Depends(get_db)):
-    return db.query(Conversation).order_by(Conversation.updated_at.desc()).all()
+    return db.query(Conversation).filter(Conversation.channel == "web").order_by(Conversation.updated_at.desc()).all()
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)

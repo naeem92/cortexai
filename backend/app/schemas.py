@@ -65,6 +65,8 @@ class MessageOut(ORM):
     role: str
     content: str
     created_at: datetime
+    kind: Optional[str] = None
+    status: Optional[str] = None  # WhatsApp messages: sent | delivered | read | failed
     sources: List[SourceOut] = []
 
 
@@ -85,3 +87,49 @@ class RuntimeSettings(BaseModel):
     embed_model: str = Field(min_length=1, max_length=200)
     top_k: int = Field(ge=1, le=20)
     max_distance: float = Field(gt=0, le=2)
+
+
+class WhatsAppConfigIn(BaseModel):
+    """Any subset of the agent's settings."""
+
+    enabled: Optional[bool] = None
+    agent_name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    welcome_message: Optional[str] = Field(default=None, min_length=1, max_length=1000)
+    knowledge_base_ids: Optional[List[str]] = None
+    handover_keywords: Optional[str] = Field(default=None, max_length=300)
+    handover_message: Optional[str] = Field(default=None, min_length=1, max_length=1000)
+    handover_on_not_found: Optional[bool] = None
+
+
+class WaConversationOut(ORM):
+    id: str
+    channel: str  # wa_agent: a chat with your WhatsApp agent
+    wa_id: str
+    contact_name: Optional[str]
+    status: str
+    updated_at: datetime
+    last_message: str = ""
+    last_role: str = ""
+
+
+class WaConversationDetail(WaConversationOut):
+    messages: List[MessageOut]
+
+
+class WaReplyIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class WaStatusIn(BaseModel):
+    status: str = Field(pattern="^(ai|needs_human|human)$")
+
+
+class WaTestTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(max_length=8000)
+
+
+class WaTestIn(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    history: List[WaTestTurn] = Field(default_factory=list, max_length=20)
+    last_kind: Optional[str] = None

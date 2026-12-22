@@ -3,7 +3,7 @@
 import { Check, RotateCw } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { ModelStatus } from "@/components/model-status";
-import { ErrorBanner, Loading, PageHeader, Skeleton, Spinner, useConfirm } from "@/components/ui";
+import { ErrorBanner, Field, Loading, PageHeader, Section, Skeleton, Spinner, useConfirm } from "@/components/ui";
 import { api, type Health, type Settings } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -202,26 +202,6 @@ export default function SettingsPage() {
         </div>
       </div>
     </div>
-  );
-}
-
-function Section({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
-  return (
-    <section className="px-4 py-5 sm:px-6">
-      <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-      <p className="mb-4 text-xs text-slate-500">{hint}</p>
-      <div className="space-y-5">{children}</div>
-    </section>
-  );
-}
-
-function Field({ label, help, children }: { label: string; help: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
-      <div className="mt-1.5">{children}</div>
-      <span className="mt-1 block text-xs text-slate-500">{help}</span>
-    </label>
   );
 }
 

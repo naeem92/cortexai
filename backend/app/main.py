@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
-from app.api import chat, database, documents, knowledge, system
+from app.api import chat, database, documents, knowledge, system, whatsapp
 from app.auth import require_password
 from app.config import settings
 from app.db import Base, SessionLocal, engine
@@ -13,6 +13,31 @@ from app.models import DocStatus, Document
 from app.services import vectorstore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+# Columns added after the first release: create_all only creates missing tables, not missing columns.
+NEW_COLUMNS = {
+    "conversations": {
+        "channel": "VARCHAR(16) NOT NULL DEFAULT 'web'",
+        "wa_id": "VARCHAR(64)",
+        "contact_name": "VARCHAR(255)",
+        "status": "VARCHAR(16) NOT NULL DEFAULT 'ai'",
+    },
+    "messages": {"kind": "VARCHAR(20)", "wa_message_id": "VARCHAR(128)", "response_ms": "INTEGER", "status": "VARCHAR(16)"},
+}
+
+
+def _add_new_columns(conn) -> None:
+    for table, columns in NEW_COLUMNS.items():
+        have = {c["name"] for c in inspect(conn).get_columns(table)}
+        for name, ddl in columns.items():
+            if name in have:
+                continue
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+            if name == "wa_message_id":  # what create_all's unique=True gives a new database
+                conn.execute(text("CREATE UNIQUE INDEX ix_messages_wa_message_id ON messages (wa_message_id)"))
+            if name == "wa_id":
+                conn.execute(text("CREATE INDEX ix_conversations_wa_id ON conversations (wa_id)"))
 
 
 @asynccontextmanager
@@ -30,6 +55,7 @@ async def lifespan(_app: FastAPI):
                 conn.execute(text(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY'))
         elif "file_data" not in {c["name"] for c in inspect(conn).get_columns("documents")}:
             conn.execute(text("ALTER TABLE documents ADD COLUMN file_data BLOB"))  # databases made before it
+        _add_new_columns(conn)
     if settings.vercel:
         yield  # instances start and stop all the time; a job "processing" elsewhere may still be running
         return
@@ -57,5 +83,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for module in (system, knowledge, documents, chat, database):
+for module in (system, knowledge, documents, chat, database, whatsapp):
     app.include_router(module.router, prefix="/api/v1", dependencies=[Depends(require_password)])
+app.include_router(whatsapp.public, prefix="/api/v1")  # the scheduled poll: checked by its own secret, not the password
