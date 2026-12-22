@@ -16,7 +16,8 @@ const NAV = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  return pathname === "/login" ? null : <Navigation pathname={pathname} />;
+  // Login and the full-screen document viewer have no sidebar.
+  return pathname === "/login" || pathname === "/viewer" ? null : <Navigation pathname={pathname} />;
 }
 
 function Navigation({ pathname }: { pathname: string }) {

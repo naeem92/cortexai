@@ -24,7 +24,7 @@ function handleUnauthorized(res: Response) {
   auth.clear();
   // a full page load (not router.push) so no screen keeps polling with the wrong password
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+  window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
 }
 
 export type DocStatus = "pending" | "processing" | "indexed" | "failed";
@@ -175,7 +175,17 @@ export const api = {
   deleteKnowledgeBase: (id: string) => request<void>(`/knowledge-bases/${id}`, { method: "DELETE" }),
 
   documents: (kbId?: string) => request<Doc[]>(`/documents${kbId ? `?knowledge_base_id=${kbId}` : ""}`),
+  document: (id: string) => request<Doc>(`/documents/${id}`),
   chunks: (id: string) => request<Chunk[]>(`/documents/${id}/chunks`),
+  /** The original uploaded file, fetched with the password. */
+  fileBytes: async (id: string) => {
+    const res = await fetch(`${API_URL}/documents/${id}/file`, withAuth()).catch(() => {
+      throw new Error(OFFLINE);
+    });
+    handleUnauthorized(res);
+    if (!res.ok) throw new Error(`Could not load the file (${res.status})`);
+    return res.arrayBuffer();
+  },
   upload: (kbId: string, file: File) => {
     const form = new FormData();
     form.append("knowledge_base_id", kbId);
@@ -259,6 +269,34 @@ export function timeAgo(iso: string): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
   return date.toLocaleDateString();
+}
+
+/**
+ * Props for a link to a document. PDFs open in the in-app viewer (new tab) at `page`, with the
+ * passage `chunkId` highlighted; other files open as they are.
+ */
+export function documentLink(id: string, filename: string, page?: number | null, chunkId?: string | null, text?: string) {
+  if (!/\.pdf$/i.test(filename)) return fileLink(id, page);
+  const query = new URLSearchParams({ doc: id });
+  if (page) query.set("page", String(page));
+  if (chunkId) query.set("chunk", chunkId);
+  // The cited text, for when re-indexing has replaced the chunk: too long for the URL, so it goes via storage.
+  const remember = () => {
+    if (chunkId && text) localStorage.setItem(PASSAGE_KEY, JSON.stringify({ chunk: chunkId, text }));
+  };
+  return { href: `/viewer?${query}`, target: "_blank", rel: "noopener", onClick: remember, onAuxClick: remember };
+}
+
+export const PASSAGE_KEY = "cortexai:passage";
+
+/** The text documentLink stored for this chunk id, if any. */
+export function rememberedPassage(chunkId: string): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PASSAGE_KEY) ?? "null");
+    return saved?.chunk === chunkId ? saved.text : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

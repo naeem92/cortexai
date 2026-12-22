@@ -171,3 +171,10 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Search passage highlighted in the PDF viewer. Unlayered, like PDF.js's own text layer CSS. */
+.textLayer .passage-highlight {
+  background-color: rgb(250 204 21 / 0.45);
+  box-shadow: 0 0 0 2px rgb(250 204 21 / 0.45);
+  border-radius: 2px;
+}

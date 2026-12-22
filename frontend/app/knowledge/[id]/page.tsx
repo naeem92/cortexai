@@ -16,7 +16,7 @@ import {
   UploadFileButton,
   useConfirm,
 } from "@/components/ui";
-import { api, formatBytes, timeAgo, type Chunk, type Doc, type KnowledgeBase, fileLink } from "@/lib/api";
+import { api, formatBytes, timeAgo, type Chunk, type Doc, type KnowledgeBase, documentLink } from "@/lib/api";
 
 
 export default function KnowledgeBasePage() {
@@ -235,7 +235,7 @@ export default function KnowledgeBasePage() {
                         <Eye className="size-4" />
                       </IconButton>
                       <a
-                        {...fileLink(d.id)}
+                        {...documentLink(d.id, d.filename)}
                         className="btn btn-ghost p-1.5"
                         title="Open original"
                         aria-label="Open original"

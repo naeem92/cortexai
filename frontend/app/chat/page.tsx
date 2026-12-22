@@ -18,7 +18,7 @@ import {
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Drawer, Loading, ProgressBar, Skeleton, TypingDots, useConfirm } from "@/components/ui";
-import { api, streamChat, timeAgo, type Conversation, type KnowledgeBase, type Source, fileLink } from "@/lib/api";
+import { api, streamChat, timeAgo, type Conversation, type KnowledgeBase, type Source, documentLink } from "@/lib/api";
 
 interface ChatMessage {
   id: string;
@@ -448,7 +448,7 @@ function SourceLink({ source }: { source: Source }) {
   const label = `[${source.rank}] ${source.filename}${source.page_number ? ` p.${source.page_number}` : ""}`;
   return source.document_id ? (
     <a
-      {...fileLink(source.document_id, source.page_number)}
+      {...documentLink(source.document_id, source.filename, source.page_number, source.chunk_id, source.content)}
       className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
     >
       {label}
@@ -496,10 +496,10 @@ function SourceList({ sources, highlight }: { sources: Source[]; highlight: numb
             </div>
             {s.document_id && (
               <a
-                {...fileLink(s.document_id, s.page_number)}
+                {...documentLink(s.document_id, s.filename, s.page_number, s.chunk_id, s.content)}
                 className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                title="Open original document"
-                aria-label="Open original document"
+                title={/\.pdf$/i.test(s.filename) ? "Open the PDF at this passage" : "Open original document"}
+                aria-label={/\.pdf$/i.test(s.filename) ? "Open the PDF at this passage" : "Open original document"}
               >
                 <ExternalLink className="size-3.5" />
               </a>
