@@ -302,9 +302,23 @@ function Thread({
         </button>
       </header>
 
-      {detail.status === "needs_human" && (
-        <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-          This contact asked for a person. The AI is paused for them: reply below, or hand the chat back to the AI.
+      {detail.status !== "ai" && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800"
+        >
+          <span className="flex-1">
+            {detail.status === "needs_human"
+              ? "This contact asked for a person. The AI is paused for them: reply below, or hand the chat back to the AI."
+              : "You took over this chat, so the AI won't answer new messages. Hand it back to the AI to resume automatic answers."}
+          </span>
+          <button
+            className="font-semibold underline underline-offset-2 hover:text-amber-950"
+            onClick={() => setStatus("ai")}
+            disabled={busyStatus}
+          >
+            Hand back to AI
+          </button>
         </div>
       )}
 
