@@ -11,7 +11,7 @@ export interface SessionUser {
   is_admin: boolean;
 }
 
-export const PUBLIC_PATHS = ["/login", "/register"];
+export const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password"];
 /** App-wide pages only the workspace owner may open; the backend refuses everyone else anyway. */
 // Settings is open to everyone for the Account section; its AI section and API stay owner-only.
 export const ADMIN_PATHS = ["/users", "/database"];

@@ -247,7 +247,7 @@ function Thread({
   async function remove() {
     const yes = await ask({
       title: "Delete this conversation?",
-      message: "Its messages are removed from CortexAI. The contact keeps their copy in WhatsApp.",
+      message: "Its messages are removed from DocsBrain. The contact keeps their copy in WhatsApp.",
       confirmLabel: "Delete conversation",
     });
     if (!yes) return;

@@ -152,6 +152,15 @@ class ProfileIn(BaseModel):
     current_password: str = Field(default="", max_length=200)  # needed only to change the email
 
 
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=255)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
 class PasswordIn(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: str = Field(max_length=200)

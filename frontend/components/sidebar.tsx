@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BrainCircuit,
+  Brain,
   ChevronDown,
   ChevronsUpDown,
   Database,
@@ -23,7 +23,7 @@ import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "rea
 import { createPortal } from "react-dom";
 import { api, auth, parseUser, USER_EVENT } from "@/lib/api";
 import { useConversations } from "@/lib/conversations";
-import type { SessionUser } from "@/lib/session";
+import { PUBLIC_PATHS, type SessionUser } from "@/lib/session";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 
 const NAV = [
@@ -67,7 +67,7 @@ type Hover = {
 export function Sidebar({ initialCollapsed, initialUser }: { initialCollapsed: boolean; initialUser: string | null }) {
   const pathname = usePathname();
   // Sign-in pages and the full-screen document viewer have no sidebar.
-  return ["/login", "/register", "/viewer"].includes(pathname) ? null : (
+  return [...PUBLIC_PATHS, "/viewer"].includes(pathname) ? null : (
     <Navigation pathname={pathname} initialCollapsed={initialCollapsed} initialUser={initialUser} />
   );
 }
@@ -133,9 +133,9 @@ function Navigation({
   const brand = (
     <div className="flex min-w-0 items-center gap-2.5">
       <div className="shrink-0 rounded-lg bg-white/10 p-1.5 text-white ring-1 ring-white/10">
-        <BrainCircuit className="size-5" />
+        <Brain className="size-5" />
       </div>
-      <span className="text-[15px] font-semibold tracking-tight text-white">CortexAI</span>
+      <span className="text-[16px] font-bold tracking-tight text-white">DocsBrain</span>
     </div>
   );
 

@@ -95,7 +95,7 @@ def test_answers_with_sources_and_stays_out_of_web_chat(client, agent, platform,
     assert res["ok"] and res["received"] == 1
     (to1, welcome), (to2, answer) = platform["sent"]
     assert to1 == to2 == user
-    assert welcome.startswith("Hi! 👋 I'm CortexAI Assistant")  # first contact gets the welcome
+    assert welcome.startswith("Hi! 👋 I'm DocsBrain Assistant")  # first contact gets the welcome
     assert "30 days [1]" in answer and "📄 Sources\n[1] `policy.txt`" in answer
     assert len(platform["read"]) == 1  # blue ticks + typing on your phone
     assert "whatsapp" in llm_calls[0][0]["content"].lower()  # the WhatsApp style instruction was added

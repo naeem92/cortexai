@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     # makes every saved key unreadable, so users would have to connect again.
     agent_key_secret: str = ""
 
+    # Password reset emails, sent over SMTP. Gmail: SMTP_USER is the address, SMTP_PASSWORD a Google app password.
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # Where reset links point. Never taken from the request, so nobody can make them point elsewhere.
+    frontend_url: str = "http://localhost:3001"
+
     max_upload_mb: int = 20
     # ~4 characters per token: 1200 chars ≈ 300 tokens, 200 chars ≈ 50 tokens overlap. Chosen by measurement on a
     # 20-page handbook: with section breadcrumbs, same top-3 hit rate as 600 tokens, more on-topic sources.

@@ -35,7 +35,7 @@ function Settings() {
     <div className="page">
       <PageHeader
         title="Settings"
-        description={user?.is_admin ? "Your account, and how CortexAI answers." : "Your account details and password."}
+        description={user?.is_admin ? "Your account, and how DocsBrain answers." : "Your account details and password."}
       />
       {tabs.length > 1 && (
         <nav aria-label="Settings sections" className="mb-6 flex gap-1 border-b border-neutral-200">

@@ -27,7 +27,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard subtitle="Sign in to your workspace" onSubmit={submit}>
+    <AuthCard subtitle="Sign in to your account" onSubmit={submit}>
       <Field
         label="Email"
         type="email"
@@ -45,6 +45,11 @@ export default function LoginPage() {
         autoComplete="current-password"
         required
       />
+      <div className="-mt-2 flex justify-end">
+        <Link href="/forgot-password" className="text-sm font-medium text-neutral-700 hover:text-neutral-900 hover:underline">
+          Forgot password?
+        </Link>
+      </div>
       {error && (
         <p role="alert" className="animate-fade-in text-sm text-rose-600">
           {error}
@@ -54,10 +59,10 @@ export default function LoginPage() {
         {checking ? <Spinner className="size-4 text-white/80" /> : <LogIn className="size-4" />}
         {checking ? "Signing in…" : "Sign in"}
       </button>
-      <p className="text-center text-sm text-neutral-500">
-        New to CortexAI?{" "}
-        <Link href="/register" className="font-medium text-brand-600 hover:text-brand-700">
-          Create an account
+      <p className="pt-3 text-center text-sm text-neutral-500">
+        Don&apos;t have an account?{" "}
+        <Link href="/register" className="font-medium text-neutral-900 hover:underline">
+          Create account
         </Link>
       </p>
     </AuthCard>

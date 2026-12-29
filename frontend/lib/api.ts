@@ -2,7 +2,7 @@ import { PUBLIC_PATHS, SESSION_COOKIE, USER_COOKIE, parseUser, type SessionUser 
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
-const OFFLINE = "Cannot reach the CortexAI backend. Is it running?";
+const OFFLINE = "Cannot reach the DocsBrain backend. Is it running?";
 const SESSION_SECONDS = 30 * 24 * 60 * 60; // the backend ends sessions after 30 days too
 
 export type { SessionUser };
@@ -300,6 +300,9 @@ export const api = {
     request<SignedIn>("/auth/register", json("POST", { name, email, password })),
   login: (email: string, password: string) => request<SignedIn>("/auth/login", json("POST", { email, password })),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
+  forgotPassword: (email: string) => request<{ ok: boolean }>("/auth/forgot-password", json("POST", { email })),
+  resetPassword: (token: string, password: string) =>
+    request<{ ok: boolean }>("/auth/reset-password", json("POST", { token, password })),
   me: () => request<SessionUser>("/auth/me"),
   updateMe: (name: string, email: string, current_password = "") =>
     request<SessionUser>("/auth/me", json("PATCH", { name, email, current_password })),

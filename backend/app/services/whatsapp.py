@@ -31,7 +31,7 @@ plain sentences, simple "- " lists, *single asterisks* for bold, no tables, no h
 @dataclass
 class WhatsAppConfig:
     enabled: bool = False
-    agent_name: str = "CortexAI Assistant"
+    agent_name: str = "DocsBrain Assistant"
     welcome_message: str = "Hi! 👋 I'm {name}. Ask me anything about our documents and I'll answer with sources."
     knowledge_base_ids: List[str] = field(default_factory=list)  # empty = the agent can't answer
     handover_keywords: str = "human, agent, person, representative"
