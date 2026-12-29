@@ -1,4 +1,4 @@
-# CortexAI
+# DocsBrain
 
 A RAG (retrieval-augmented generation) knowledge assistant. Upload PDF, DOCX, TXT or Markdown files into knowledge bases, then ask questions and get answers that cite the exact passages they came from. Answers and embeddings come from the **Google Gemini API**; your files, database and search index stay in the project's local `backend/data/` folder.
 
@@ -59,7 +59,7 @@ The **Settings** page can change the chat and embedding models (its list shows t
 
 ## Gemini API usage and limits
 
-CortexAI calls the Gemini REST API (`generativelanguage.googleapis.com/v1beta`) directly with `httpx`; no Google SDK is needed.
+DocsBrain calls the Gemini REST API (`generativelanguage.googleapis.com/v1beta`) directly with `httpx`; no Google SDK is needed.
 
 | Step | Endpoint | Details |
 |---|---|---|
@@ -86,7 +86,7 @@ The free tier has low rate limits, roughly 100 requests and 30,000 embedding tok
 | Stream the answer + sources (NDJSON), save history and citations | `backend/app/api/chat.py` |
 | Read-only browser for the database tables (the **Database** page) | `backend/app/api/database.py` |
 
-If no passage passes the relevance cut-off, CortexAI answers "I could not find the answer…" without calling the model.
+If no passage passes the relevance cut-off, DocsBrain answers "I could not find the answer…" without calling the model.
 
 ## Tests
 

@@ -9,7 +9,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "CortexAI",
+  title: "DocsBrain",
   description: "Private knowledge assistant: ask your documents, get cited answers",
 };
 

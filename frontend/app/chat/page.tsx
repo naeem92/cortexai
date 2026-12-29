@@ -320,7 +320,7 @@ function Welcome({ onPick, hasKbs }: { onPick: (q: string) => void; hasKbs: bool
       <h2 className="mt-5 text-xl font-semibold tracking-tight text-neutral-900">Ask your documents anything</h2>
       <p className="mt-2 max-w-md text-sm text-neutral-500">
         {hasKbs
-          ? "CortexAI searches the selected knowledge bases and answers with citations to the exact passages."
+          ? "DocsBrain searches the selected knowledge bases and answers with citations to the exact passages."
           : "Create a knowledge base and upload documents first, then ask questions here."}
       </p>
       {hasKbs && (

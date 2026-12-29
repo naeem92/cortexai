@@ -54,7 +54,7 @@ export default function DashboardPage() {
 
       {offline && !stats && (
         <div className="max-w-xl">
-          <ErrorBanner message="Can't reach the CortexAI server right now. This page will update when it's back." />
+          <ErrorBanner message="Can't reach the DocsBrain server right now. This page will update when it's back." />
         </div>
       )}
 
@@ -144,7 +144,7 @@ export default function DashboardPage() {
                 <ol className="mt-3 space-y-2.5 text-sm text-neutral-600">
                   {[
                     "Upload documents into a knowledge base.",
-                    "CortexAI extracts, chunks and indexes them.",
+                    "DocsBrain extracts, chunks and indexes them.",
                     "Ask questions. Answers cite the exact passages used.",
                   ].map((step, i) => (
                     <li key={step} className="flex gap-3">

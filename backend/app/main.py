@@ -76,7 +76,7 @@ async def lifespan(_app: FastAPI):
 
 public_docs = not settings.vercel  # no API explorer on the internet
 app = FastAPI(
-    title="CortexAI",
+    title="DocsBrain",
     version="0.1.0",
     lifespan=lifespan,
     docs_url="/docs" if public_docs else None,
