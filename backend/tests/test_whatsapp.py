@@ -357,3 +357,18 @@ def test_agent_client_follows_the_manual(monkeypatch):
     assert (m3, u3) == ("POST", "https://api.whatsapp.com/agent/v1/statuses")
     assert k3["json"] == {"messaging_product": "whatsapp", "status": "read", "message_id": "wamid.1",
                           "typing_indicator": {"type": "text"}}
+
+
+def test_scheduled_poll_is_one_quick_fetch(client, platform, monkeypatch):
+    """Each scheduled call fetches once without long-polling, so the serverless function isn't held open."""
+    import time
+
+    from app.api import whatsapp as wa_api
+
+    monkeypatch.setattr(wa_api, "POLL_GAP", 4)  # the real gap: must not be slept out when no poll follows
+    waits = []
+    monkeypatch.setattr(wa.AgentTransport, "updates", lambda self, offset, wait: waits.append(wait) or {"entry": []})
+    started = time.monotonic()
+    assert poll(client, platform["secret"]).status_code == 200
+    assert waits == [0]
+    assert time.monotonic() - started < 2

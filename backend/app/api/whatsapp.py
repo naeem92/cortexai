@@ -31,7 +31,9 @@ public = APIRouter(tags=["whatsapp"])  # the Supabase schedule can't send the ap
 router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 
 CHANNEL = "wa_agent"
-POLL_BUDGET = 25  # seconds a scheduled poll keeps listening; the schedule calls every 30 s
+# One quick check per scheduled call, not a 25 s long-poll: holding the function open between calls kept it
+# running ~83% of the day and exhausted Vercel Hobby's provisioned-memory limit. Replies wait up to 30 s.
+POLL_BUDGET = 3  # seconds; with wait=0 this is a single fetch
 POLL_GAP = 4  # seconds between poll starts: the Agent Platform allows 15 polls a minute
 MAX_PARALLEL = 16  # agents polled side by side in one scheduled run
 RANK = {"sent": 1, "delivered": 2, "read": 3}  # receipts can arrive out of order; never step back
@@ -258,7 +260,10 @@ def poll_agent(slot: Slot, budget: float, wait: int = 20) -> dict:
                 if data.get("next_offset") is not None:
                     with SessionLocal() as db:
                         slot.save_offset(db, data["next_offset"])
-            time.sleep(max(0.0, min(POLL_GAP - (time.monotonic() - poll_started), budget - (time.monotonic() - started))))
+            gap = POLL_GAP - (time.monotonic() - poll_started)
+            if budget - (time.monotonic() - started) - max(0.0, gap) < 1:
+                break  # no room for another poll: don't sleep just to stop
+            time.sleep(max(0.0, gap))
     except wa.AgentBusy as exc:
         error = None if "Another poll" in str(exc) else str(exc)  # a newer run took over: normal
     except wa.WhatsAppError as exc:
@@ -270,7 +275,7 @@ def poll_agent(slot: Slot, budget: float, wait: int = 20) -> dict:
     return result
 
 
-def poll_all(budget: float) -> dict:
+def poll_all(budget: float, wait: int = 20) -> dict:
     """The owner's agent and every user's agent, side by side; each reads only its own messages."""
     with SessionLocal() as db:
         slots = [s for s in [owner_slot(db), *user_slots(db)] if s is not None]
@@ -279,7 +284,7 @@ def poll_all(budget: float) -> dict:
     # shortcut: one run polls up to MAX_PARALLEL agents at once; past that, later agents wait for a free worker
     # and get less of the budget. Split agents across several scheduled calls if that ever happens.
     with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(slots))) as pool:
-        results = list(pool.map(lambda s: poll_agent(s, budget), slots))
+        results = list(pool.map(lambda s: poll_agent(s, budget, wait), slots))
     return {
         "ok": all(r["ok"] for r in results),
         "agents": len(slots),
@@ -295,7 +300,7 @@ async def scheduled_poll(x_poll_secret: str = Header(default="")):
         raise HTTPException(503, "WhatsApp polling is not configured on this server.")
     if not hmac.compare_digest(x_poll_secret.encode(), settings.whatsapp_poll_secret.encode()):
         raise HTTPException(401, "Wrong poll secret.")
-    return await run_in_threadpool(poll_all, POLL_BUDGET)
+    return await run_in_threadpool(poll_all, POLL_BUDGET, 0)
 
 
 # --- Dashboard --------------------------------------------------------------------------------------------
